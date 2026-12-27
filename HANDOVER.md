@@ -1,0 +1,20 @@
+# Handover: Nourish
+
+**Where it's up to (24 Dec 2026):** version 1 is built and tested in a phone-sized Chrome. Not yet tried on a real iPhone.
+**Next step:** publish it (`SETUP.md`), then work through the "real iPhone" checks in `ROADMAP.md`.
+
+## Paste this into a new chat
+> I'm building Nourish, a local-first food diary for my iPhone, in `~/Codework/nourish`. Read README, PLAN, ROADMAP and HANDOVER first. Follow the decisions log and design rules, keep my data on my phone, keep personal details out of this public repository, and ask clarifying questions as multiple-choice pop-ups. Update the docs at the end.
+
+## Working agreements
+- Keep README, PLAN (with lexicon), ROADMAP, HANDOVER and CHANGELOG up to date.
+- No build step and no framework. Vanilla JS.
+- Run `node --test tests/*.test.js` before every push.
+
+## Good to know
+- Design canvas: https://claude.ai/artifact/NvUwWKUSKUwwaCJYm93rus (private; board 1 is the chosen look, 5 is evening).
+- `core.js` cycle rules must match `cycle()` in the Life Hub's `web/app.js`.
+- Hub side: `life-hub/services/food_feed.py` reads the file, `life-hub/web/food.js` draws it. Originals are in `life-hub/archive/before-nourish/`.
+- Storage changes: raise the version in `db.js` and add an upgrade step. Never clear stores.
+- After a deploy, the phone shows the new version the second time the app is opened.
+- iPhone Safari has no built-in barcode reader, so ZXing is bundled in `vendor/`.

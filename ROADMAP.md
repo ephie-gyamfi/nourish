@@ -1,0 +1,25 @@
+# Roadmap: Nourish
+
+## Version 1 (built 24 Dec 2026)
+- [x] Installable, offline, private storage, backup and restore
+- [x] Photo, voice/text and barcode logging; edit, delete, log again
+- [x] Pots, favourites, streak, drinks
+- [x] Cycle-matched targets, patterns by phase, week and month summary
+- [x] Send to Life Hub, and the hub's Food and How it all connects panels
+- [ ] Published on GitHub Pages and installed on the iPhone
+- [ ] Check on the real iPhone: camera, barcode scan, share to Files, dictation
+
+## Version 1.5
+- [ ] Calorie calculator (agree cut sizes and safe floor with the PT first)
+- [ ] CoFID data in place of the built-in list (download the spreadsheet from gov.uk)
+- [ ] West African foods pack: weighed, tested recipes
+- [ ] Send to the hub with a Shortcut instead of by hand
+
+## Version 2: native iPhone app
+- [ ] Reminders that know whether you've logged
+- [ ] Talk without the keyboard
+
+## After launch: portfolio
+- [ ] Privacy case study: one-page DPIA and simple threat model
+- [ ] DevOps showcase: security scanning and status badges (tests, outside-address check and auto-deploy are in)
+- [ ] Recomp Tracker link-up beyond the hub's weight line

@@ -1,0 +1,31 @@
+const test = require("node:test"), assert = require("node:assert");
+const C = require("../core.js"), FOODS = require("../foods.js");
+const got = (t, o) => C.parse(t, FOODS, o).map((x) => [x.food && x.food.n, x.grams]);
+test("every built-in food's calories match its protein, carbs, fat and fibre", () => {
+  for (const f of FOODS) { if (f.alc) continue; const e = 4 * f.p + 4 * f.c + 9 * f.f + 2 * f.fb; assert.ok(Math.abs(e - f.k) <= Math.max(6, f.k * 0.06), `${f.n}: listed ${f.k}, worked out ${e.toFixed(0)}`); }
+});
+test("no duplicate foods", () => assert.equal(new Set(FOODS.map((f) => f.id)).size, FOODS.length));
+test("everyday phrases", () => {
+  assert.deepEqual(got("cooked bulgur wheat 100g"), [["Bulgur wheat, cooked", 100]]);
+  assert.deepEqual(got("150 grams of chicken thighs and two eggs"), [["Chicken thigh, skinless, cooked", 150], ["Egg, boiled or poached", 104]]);
+  assert.deepEqual(got("one hundred and fifty grams of greek yoghurt"), [["Greek yoghurt, full fat", 150]]);
+  assert.deepEqual(got("25g dry buckwheat, 25g dry oats"), [["Buckwheat, dry", 25], ["Porridge oats, dry", 25]]);
+  assert.deepEqual(got("tea with milk and one sugar"), [["Tea, black", 250], ["Semi-skimmed milk", 30], ["Sugar", 4]]);
+  assert.deepEqual(got("a tablespoon of olive oil"), [["Olive oil", 14]]);
+  assert.deepEqual(got("2 slices of sourdough"), [["Sourdough bread", 100]]);
+  assert.deepEqual(got("1.2kg chicken thighs, 300g bulgur", { pot: true }), [["Chicken thigh, skinless, raw", 1200], ["Bulgur wheat, dry", 300]]);
+  assert.deepEqual(got("fried plantain 120g"), [["Plantain, fried", 120]]);
+});
+test("a trailing amount after a comma belongs to the food before it", () => assert.deepEqual(got("cooked bulgur wheat, 100g, chicken thighs, 150g"), [["Bulgur wheat, cooked", 100], ["Chicken thigh, skinless, cooked", 150]]));
+test("unknown food is flagged, not guessed", () => assert.equal(got("200g zorgle")[0][0], null));
+test("missing weights are marked as guesses", () => { assert.equal(C.parse("chicken thighs", FOODS)[0].guess, true); assert.equal(C.parse("100g chicken thighs", FOODS)[0].guess, false); });
+test("pot sums", () => { const t = C.sum([{ k: 900, p: 90 }, { k: 100, p: 10 }]); assert.equal(C.per100(t, 2000).k, 50); });
+test("streak", () => { assert.equal(C.streak(["2026-01-01", "2026-01-02", "2026-01-03"], "2026-01-04"), 3); assert.equal(C.streak(["2026-01-01", "2026-01-03"], "2026-01-03"), 1); assert.equal(C.streak([], "2026-01-03"), 0); });
+test("clock change doesn't break day counts", () => assert.equal(C.daysBetween("2026-03-28", "2026-03-30"), 2));
+test("cycle phases and targets", () => {
+  const s = { deficit: 2000, maintenance: 2400, cycleOn: true, cycle: { min: 28, max: 28, history: ["2026-01-01"] } };
+  const ph = (d) => C.cycleOn(C.addDays("2026-01-01", d - 1), s.cycle).phase;
+  assert.deepEqual([1, 5, 6, 12, 15, 16, 28, 29].map(ph), ["Period", "Period", "Follicular", "Ovulation", "Ovulation", "Luteal", "Luteal", "Period due"]);
+  assert.equal(C.targetOn("2026-01-10", s), 2000); assert.equal(C.targetOn("2026-01-20", s), 2400);
+  assert.equal(C.cycleOn("2025-12-01", s.cycle), null);
+});
