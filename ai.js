@@ -42,7 +42,7 @@ For a batch cook, ingredients go in raw or dry unless they say otherwise. For a 
     const list = foods.map((f) => f.n).join("\n");
     const now = { kind: pot ? "batch cook" : "meal eaten", title: draft.title || "", cooked_weight_g: +draft.cooked || 0, portions: +draft.serves || 0, items: draft.items.map((x, i) => ({ number: i, name: x.n || x.label, grams: Math.round(x.g) })) };
     const cooked = pot ? [] : foods.filter((f) => f.pot).map((f) => `${f.n}: ${Math.round(f.dp)} g`);
-    return { model: MODEL, max_tokens: 6000, system: `${RULES}\n\nFood list\n${list}${cooked.length ? `\n\nTheir cooked batches, with the weight of one portion. If they name one of these, use it rather than a similar food, and count "some" or no amount as one portion.\n${cooked.join("\n")}` : ""}`, output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } }, messages: [{ role: "user", content: `Entry so far:\n${JSON.stringify(now)}\n\nThey just said:\n${said}` }] };
+    return { model: MODEL, max_tokens: 6000, system: `${RULES}\n\nFood list\n${list}${cooked.length ? `\n\nTheir cooked batches, with their usual serving. If they name one of these, use it rather than a similar food, and use that serving if they say "some", "a portion" or no amount.\n${cooked.join("\n")}` : ""}`, output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } }, messages: [{ role: "user", content: `Entry so far:\n${JSON.stringify(now)}\n\nThey just said:\n${said}` }] };
   }
 
   /* Never trust numbers blindly: keep them in range, and work calories out again if they don't match the rest. */

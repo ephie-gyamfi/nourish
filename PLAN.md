@@ -19,6 +19,9 @@ Make tracking home cooking so easy it actually happens, without the data leaving
 - 28 Dec: batches can be split by portions, so weighing the finished dish is optional.
 - 28 Dec: editing a batch corrects meals already logged from it. If it was split by portions, the number of portions eaten stays the same; if the dish was weighed, the grams on the plate stay the same.
 - 28 Dec: "Make a plate" is the normal meal screen with batches first, so a mixed plate is one meal and each batch goes down by what was taken. A batch can't give more than it has left.
+- 28 Dec: grams only work for a batch once its cooked weight is known, because food changes weight as it cooks. The app says so rather than guessing.
+- 28 Dec: batches are served by grams by default (`SET.serveBy`, `SET.quick`), as weighing suits the user better. An unweighed batch asks for its weight; one already part-eaten asks what's left and works out the whole.
+- 28 Dec: the PT message includes the daily calorie target, so a cycle-matched target can be seen changing, but never says why.
 
 ## Design rules
 Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B, accent #C2316B. Plum: background #24122A, ink #FFF2F6, accent #F5A3C0. Encouraging, never scolding: no red warnings about food, no praise for eating less.

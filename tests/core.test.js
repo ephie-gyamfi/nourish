@@ -54,3 +54,14 @@ test("things go into a batch dry or raw, and are eaten cooked", () => {
   assert.deepEqual(pot("1 cabbage, 2 tins of tomatoes and a tin of coconut milk"), [["Cabbage", 900], ["Chopped tomatoes, tinned", 800], ["Coconut milk, tinned", 400]]);
 });
 test("an unknown tin does not break it", () => assert.equal(C.parse("a tin of zorgle", FOODS)[0].food, null));
+test("the cooked weight is not a food", () => {
+  assert.deepEqual(C.weighs("200g oats and 300ml milk. It weighs 900g cooked"), { g: 900, rest: "200g oats and 300ml milk" });
+  assert.deepEqual(C.weighs("it weighs 1.4kg"), { g: 1400, rest: "" }); assert.equal(C.weighs("the pot weighs 1,200 grams").g, 1200);
+  for (const t of ["200g oats", "150g cooked rice"]) assert.deepEqual(C.weighs(t), { g: 0, rest: t }, t);
+});
+test("PT message: averages skip missed days, and nothing private is in it", () => {
+  const s = (k) => ({ k, p: 100, c: 200, f: 60, fb: 25 }), d = (date, k, target) => ({ date, target, sum: s(k), meals: [{ meal: "Lunch", name: "Stew", k }] });
+  const t = C.ptText([d("2026-12-21", 1800, 2000), { date: "2026-12-22", target: 2000, sum: s(0), meals: [] }, d("2026-12-23", 2200, 2400)]);
+  assert.ok(t.includes("Daily average: 2,000 kcal (aiming for 2,200 on average)"), t); assert.ok(t.includes("Logged 2 of 3 days")); assert.ok(t.includes("*Tue 22 Dec*: Not logged")); assert.ok(t.includes("*Mon 21 Dec*: 1,800 of 2,000 kcal")); assert.ok(t.includes("• Lunch: Stew (1,800)"));
+  assert.equal(C.ptText([]), ""); assert.ok(C.ptText([d("2026-12-21", 900, null)], true).includes("*Mon 21 Dec*: 900 kcal"));
+});

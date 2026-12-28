@@ -98,6 +98,14 @@
     return { n, rest: (text.slice(0, m.index) + ", " + text.slice(m.index + m[0].length)).replace(/^[\s,.;]+|[\s,.;]+$/g, "") };
   }
 
+  /* "200g oats. It weighs 900g cooked" -> { g: 900, rest: "200g oats" } */
+  function weighs(text) {
+    const m = text.match(/(?:^|[\s,.;]+)(?:and\s+)?(?:(?:it|this|that|which|the (?:whole )?(?:pot|dish|batch|thing))(?:'s|’s)?\s+)?(?:weighs|weighed|(?:cooked|finished|total) weight(?: is| was)?|(?:comes|came) to)\s+(?:about\s+|around\s+)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|grams?)\b(?:\s+(?:cooked|in total|altogether|when cooked|once cooked))?/i);
+    if (!m) return { g: 0, rest: text };
+    const n = /^k/i.test(m[2]) ? parseFloat(m[1].replace(",", ".")) * 1000 : parseFloat(m[1].replace(/,(?=\d{3}$)/, "").replace(",", "."));
+    return { g: Math.round(n), rest: (text.slice(0, m.index) + ", " + text.slice(m.index + m[0].length)).replace(/^[\s,.;]+|[\s,.;]+$/g, "") };
+  }
+
   /* When a batch is corrected, how much its already-eaten grams change.
      Portions eaten stay the same number of portions; weighed plates stay the weight they were. */
   function potScale(was, now) {
@@ -131,11 +139,22 @@
     if (day > hi) phase = "Period due"; else if (day <= 5) phase = "Period"; else if (day < ov - 2) phase = "Follicular"; else if (day <= ov + 1) phase = "Ovulation"; else phase = "Luteal";
     return { day, phase, length: L, ov, late: day > hi, lutealFrom: addDays(start, ov + 1), nextLo: addDays(start, lo), nextHi: addDays(start, hi) };
   }
+  /* a message for the PT: days = [{ date, target, sum, meals: [{ meal, name, k }] }] */
+  function ptText(days, one) {
+    const n = (x) => Math.round(x || 0).toLocaleString("en-GB"), day = (d, o) => new Date(d + "T12:00").toLocaleDateString("en-GB", o).replace(",", "");
+    const mac = (t) => `Protein ${n(t.p)}g · Carbs ${n(t.c)}g · Fat ${n(t.f)}g · Fibre ${n(t.fb)}g`, on = days.filter((d) => d.meals.length);
+    const block = (d) => `*${day(d.date, { weekday: "short", day: "numeric", month: "short" })}*: ` + (d.meals.length ? `${n(d.sum.k)}${d.target ? ` of ${n(d.target)}` : ""} kcal\n${mac(d.sum)}\n${d.meals.map((m) => `• ${m.meal}: ${m.name} (${n(m.k)})`).join("\n")}` : "Not logged");
+    if (!on.length) return "";
+    if (one) return `Hey! Here's what I've eaten today 😊\n\n${block(on[0])}`;
+    const av = sum(on.map((d) => d.sum)); KEYS.forEach((k) => { av[k] /= on.length; });
+    const aims = on.map((d) => d.target).filter(Boolean), aim = aims.reduce((a, b) => a + b, 0) / aims.length, long = (d) => day(d, { weekday: "short", day: "numeric", month: "long" });
+    return `Hey! Here's what I've eaten this last week 😊\n\n*${days.length > 1 ? `${long(days[0].date)} – ` : ""}${long(days[days.length - 1].date)}*\nDaily average: ${n(av.k)} kcal${aims.length ? ` (aiming for ${n(aim)}${new Set(aims).size > 1 ? " on average" : ""})` : ""}\n${mac(av)}\nLogged ${on.length} of ${days.length} day${days.length === 1 ? "" : "s"}\n\n${days.map(block).join("\n\n")}`;
+  }
   function targetOn(date, s) {
     if (!s.deficit) return null;
     const c = s.cycleOn && s.cycle ? cycleOn(date, s.cycle) : null;
     return c && (c.phase === "Luteal" || c.phase === "Period due") ? s.maintenance : s.deficit;
   }
-  const api = { iso, addDays, daysBetween, wordNumbers, search, parse, dish, serves, potScale, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
+  const api = { iso, addDays, daysBetween, wordNumbers, search, parse, dish, serves, weighs, potScale, ptText, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
   if (typeof module !== "undefined") module.exports = api; else root.Core = api;
 })(this);

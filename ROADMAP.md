@@ -12,6 +12,7 @@
 ## Version 1.5
 - [x] Smart helper: understand everyday speech with Claude (28 Dec)
 - [ ] Try the smart helper on real batch cooks and tune the wording in `ai.js`
+- [x] Copy for my PT: a text summary with each day's calorie target, meals and macros. No cycle dates or photos (28 Dec)
 - [ ] Calorie calculator (agree cut sizes and safe floor with the PT first)
 - [ ] CoFID data in place of the built-in list (download the spreadsheet from gov.uk)
 - [ ] West African foods pack: weighed, tested recipes

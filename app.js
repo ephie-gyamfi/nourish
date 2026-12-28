@@ -33,13 +33,19 @@ const dayLogs = (d) => A.logs.filter((l) => l.date === d).sort((a, b) => a.at - 
 const dayTotal = (d) => Core.sum(dayLogs(d).map(itemSum));
 const loggedDays = () => [...new Set(A.logs.map((l) => l.date))].sort();
 const livePots = () => A.pots.filter((p) => p.left > 5 && !p.done).sort((a, b) => b.at - a.at);
-const allFoods = (cooking) => [...A.foods.map((f) => ({ ...f, own: 1 })), ...(cooking ? [] : livePots()).map((p) => ({ id: "pot:" + p.id, n: p.name, st: "", ...p.per, dp: startWith(p), own: 1, pot: p.id, serves: p.serves })), ...FOODS];
+/* Batches are served by grams unless Settings says portions. Grams need the cooked weight. */
+const gramsMode = () => SET.serveBy !== "p";
+const quickG = () => SET.quick || [60, 100, 150, 200];
+const byGrams = (p) => !p.unweighed && (gramsMode() || !p.serves);
+const canServe = (p) => !p.unweighed || p.serves > 0;
+const needsWeight = (p) => !!p.unweighed && (gramsMode() || !p.serves);
+const allFoods = (cooking) => [...A.foods.map((f) => ({ ...f, own: 1 })), ...(cooking ? [] : livePots().filter(canServe)).map((p) => ({ id: "pot:" + p.id, n: p.name, st: "", ...p.per, dp: startWith(p), own: 1, pot: p.id, serves: p.serves })), ...FOODS];
 const mealNow = () => { const h = new Date().getHours(); return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 17 ? "Snack" : h < 21 ? "Dinner" : "Snack"; };
 const title = (l) => l.title || l.items.map((i) => i.n.replace(/, (cooked|dry|raw|tinned, drained)$/, "")).join(", ");
 const grams = (l) => l.items.reduce((t, i) => t + i.g, 0);
 const mk = (food, g) => ({ n: food.n, g, ...Core.forGrams(food, g), fid: food.id, ...(food.pot ? { pot: food.pot } : {}) });
 /* a food added to a plate; a whole portion of a batch isn't a guess */
-const add = (food, g, guess) => ({ ...mk(food, g), guess: guess && !(food.serves && g === food.dp), est: food.est });
+const add = (food, g, guess) => ({ ...mk(food, g), guess: guess && !(food.pot && g === food.dp), est: food.est });
 async function reload() { for (const s of ["logs", "foods", "saved", "pots"]) A[s] = await DB.all(s); }
 const saveSet = async () => DB.put("settings", SET);
 
@@ -98,17 +104,17 @@ function vToday() {
   <div class="three"><button class="act main" data-do="snap">${ic(I.cam)}Snap</button><button class="act" data-do="say">${ic(I.mic)}Say it</button><button class="act" data-do="scan">${ic(I.scan)}Scan</button></div>
   ${top.length ? `<div class="chips" aria-label="One-tap favourites">${top.map((s) => `<button class="chip" data-quick="${s.id}">+ ${esc(s.name)}</button>`).join("")}</div>` : ""}
   ${cy ? `<div class="note"><strong class="sm">Day ${cy.day} · ${cy.phase === "Period due" ? "period due" : cy.phase.toLowerCase()}</strong><span class="sm">${phaseTip(cy.phase)}</span></div>` : ""}
-  <section class="col" style="gap:10px"><h2>${DAY === t ? "Today's plate" : "On your plate"}</h2>${logs.map((l) => `<button class="item" data-log="${l.id}">${l.photo ? `<img data-photo="${l.photo}" alt="">` : ""}<span class="grow"><span class="xs muted">${esc(l.meal)}</span><strong>${esc(title(l))}</strong></span><span class="sm muted" style="white-space:nowrap">${n0(grams(l))}g · ${n0(itemSum(l).k)}</span></button>`).join("")}
-  <button class="dash" data-do="say">${ic(I.plus, 18)}Add ${DAY === t ? mealNow().toLowerCase() : "something"}</button>${!logs.length && dayLogs(Core.addDays(DAY, -1)).length ? `<button class="btn plain" data-do="same">Same as the day before</button>` : ""}</section>
+  <section class="col" style="gap:10px"><h2>${DAY === t ? "Today's plate" : "On your plate"}</h2><button class="btn" data-do="plate">Make a plate</button>${logs.map((l) => `<button class="item" data-log="${l.id}">${l.photo ? `<img data-photo="${l.photo}" alt="">` : ""}<span class="grow"><span class="xs muted">${esc(l.meal)}</span><strong>${esc(title(l))}</strong></span><span class="sm muted" style="white-space:nowrap">${n0(grams(l))}g · ${n0(itemSum(l).k)}</span></button>`).join("")}
+  </section>
   ${livePots().length ? `<section class="col" style="gap:10px"><h2>Your batches</h2><div class="two">${livePots().slice(0, 4).map(potCard).join("")}</div></section>` : ""}`;
 }
 const phaseTip = (p) => ({ Period: "Be gentle with yourself. Beans, greens and lean meat are good sources of iron.", Follicular: "A good stretch for steady meals and stronger gym sessions.", Ovulation: "Keep protein in every meal, and keep water nearby.", Luteal: "Cravings often show up now, so your target is maintenance. Greek yoghurt with 2 squares of dark chocolate is a lovely planned treat.", "Period due": "Your period could start any day. Log it on the Cycle tab when it does." }[p]);
 function topSaved() { const c = {}; A.logs.forEach((l) => { if (l.saved) c[l.saved] = (c[l.saved] || 0) + 1; }); return [...A.saved].sort((a, b) => (c[b.id] || 0) - (c[a.id] || 0)).slice(0, 8); }
-const potCard = (p) => `<button class="pot" data-pot="${p.id}"><strong>${esc(p.name)}</strong><span class="xs">${p.left > 5 && !p.done ? `${p.serves ? `${shares(p)} portion${shares(p) === 1 ? "" : "s"} left` : `${(p.left / 1000).toFixed(1)}kg left`}` : "All gone"} · ${p.serves ? `${n0((p.per.k * p.cooked) / 100 / p.serves)} kcal each` : `${n0(p.per.k)} kcal per 100g`}</span></button>`;
+const potCard = (p) => { const live = p.left > 5 && !p.done; return `<button class="pot" data-pot="${p.id}"><strong>${esc(p.name)}</strong><span class="xs">${!live ? "All gone" : needsWeight(p) ? "Add its cooked weight" : byGrams(p) ? `${n0(p.left)}g left · ${n0(p.per.k)} kcal per 100g` : `${shares(p)} portion${shares(p) === 1 ? "" : "s"} left · ${n0((p.per.k * p.cooked) / 100 / p.serves)} kcal each`}</span></button>`; };
 
 function vPots() {
   const live = livePots(), old = A.pots.filter((p) => !live.includes(p)).sort((a, b) => b.at - a.at);
-  return `<h1>Batch cooking<br><em>cook once, log in a tap.</em></h1><div class="card"><p class="sm">Say what you're making and what goes in. Then each time you eat some, tap it and choose a portion.</p><button class="btn" data-do="newpot">New batch</button>${live.length ? '<button class="btn alt" data-do="plate">Make a plate</button><span class="xs muted">Mix your batches with anything else, as one meal.</span>' : ""}</div>
+  return `<h1>Batch cooking<br><em>your meal prep.</em></h1><div class="card"><p class="sm">Say what you're making and what goes in. When you eat some, add it from Make a plate on Today.</p><button class="btn" data-do="newpot">New batch</button></div>
   ${live.length ? `<h2>On the go</h2><div class="two">${live.map(potCard).join("")}</div>` : ""}${old.length ? `<h2>Cook again</h2><div class="two">${old.slice(0, 20).map(potCard).join("")}</div>` : ""}
   <h2>One-tap favourites</h2>${A.saved.length ? A.saved.map((s) => `<button class="item" data-saved="${s.id}"><span class="grow"><strong>${esc(s.name)}</strong><span class="xs muted">${esc(s.items.map((i) => `${i.n} ${n0(i.g)}g`).join(", "))}</span></span><span class="sm muted">${n0(Core.sum(s.items).k)}</span></button>`).join("") : `<p class="muted sm">When you log a meal, tick "Save as a favourite" and it appears here and on Today.</p>`}`;
 }
@@ -153,6 +159,7 @@ function vSummary() {
   <div class="four"><div><span>${dot("var(--accent)")}Protein</span><strong>${n0(av.p)}g</strong></div><div><span>${dot("var(--mid)")}Carbs</span><strong>${n0(av.c)}g</strong></div><div><span>${dot("var(--deep)")}Fat</span><strong>${n0(av.f)}g</strong></div><div><span>Fibre</span><strong>${n0(av.fb)}g</strong></div></div></section>` : ""}
   ${favs.length ? `<h2>Your favourites</h2><section class="card" style="gap:0;padding:6px 16px">${favs.map(([t, c]) => `<div class="row between" style="padding:10px 0"><strong>${esc(t)}</strong><span class="muted sm">${c} times</span></div>`).join("")}</section>` : ""}
   ${good.length ? `<div class="two"><div class="note"><strong class="sm">Going well</strong><span class="sm">${good.join(" ")}</span></div><div class="card" style="padding:14px;gap:4px"><strong class="sm">A bit more of</strong><span class="sm">${more.join(" ")}</span></div></div>` : ""}
+  <section class="card"><h3>For my PT</h3><p class="sm muted">Your meals, calories and macros as a message, ready to paste.</p><button class="btn" data-do="pt">Copy for my PT</button></section>
   <section class="card"><h3>Life Hub</h3><p class="sm muted">Sends your daily totals and meal names. Photos and cycle dates stay on your phone.</p><button class="btn" data-do="hub">Send to Life Hub</button>${SET.sent ? `<span class="xs muted">Last shared ${nice(SET.sent, { day: "numeric", month: "long" })}</span>` : ""}</section>`;
 }
 
@@ -162,43 +169,65 @@ function openSheet(s) { SH = s; drawSheet(); if (!sheet.open) sheet.showModal();
 function closeSheet() { stopCam(); SH = null; if (sheet.open) sheet.close(); render(); }
 sheet.addEventListener("close", () => { if (sheet.open) return; stopCam(); SH = null; }); // ignore a late "close" if a new sheet is already up
 const head = (t) => `<div class="row between"><h2>${t}</h2><button class="x" data-do="close" aria-label="Close">✕</button></div>`;
-function drawSheet() { sheet.innerHTML = `<div class="sheet">${{ log: sLog, pot: sPot, portion: sPortion, pick: sPick, label: sLabel, scan: sScan, settings: sSettings, saved: sSaved, period: sPeriod }[SH.kind]()}</div>`; loadPhotos(); }
+function drawSheet() { sheet.innerHTML = `<div class="sheet">${{ log: sLog, pot: sPot, portion: sPortion, pick: sPick, label: sLabel, scan: sScan, settings: sSettings, saved: sSaved, period: sPeriod, pt: sPt }[SH.kind]()}</div>`; loadPhotos(); }
 const newLog = (x = {}) => ({ kind: "log", items: [], text: "", meal: mealNow(), date: DAY, ...x });
 
 const PARTS = [[0.5, "½"], [1, "1"], [1.5, "1½"], [2, "2"]];
 const onePart = (p) => p.cooked / p.serves;
-const partsOf = (p, g) => { const n = Math.round((g / onePart(p)) * 100) / 100; return `${n} portion${n === 1 ? "" : "s"}`; };
+const partNum = (p, g) => Math.round((g / onePart(p)) * 100) / 100;
+const partsOf = (p, g) => { const n = partNum(p, g); return `${n} portion${n === 1 ? "" : "s"}`; };
 const lineHTML = (it, i) => {
-  const p = SH.kind === "log" && it.pot && A.pots.find((x) => x.id === it.pot); if (!p || !p.serves) return plainLine(it, i);
-  return `<div class="line"><button class="name" data-pick="${i}" aria-label="Change ${esc(it.n)}">${esc(it.n)}<small>${n0(it.k)} kcal · ${n0(it.p)}g protein</small></button>${p.unweighed ? `<span class="sm muted parts">${partsOf(p, it.g)}</span>` : `<div class="g"><input inputmode="decimal" data-g="${i}" value="${Math.round(it.g * 10) / 10}" aria-label="Grams of ${esc(it.n)}"></div>`}<button class="del" data-rm="${i}" aria-label="Remove ${esc(it.n)}">✕</button><div class="chips wrap">${PARTS.map(([x, t]) => `<button class="chip" data-part="${x}" data-i="${i}" aria-pressed="${Math.abs(it.g - x * onePart(p)) < 1}" aria-label="${t} portion${x > 1 ? "s" : ""} of ${esc(it.n)}">${t}</button>`).join("")}</div></div>`;
+  const p = SH.kind === "log" && it.pot && A.pots.find((x) => x.id === it.pot); if (!p || !canServe(p)) return plainLine(it, i);
+  return `<div class="line"><button class="name" data-pick="${i}" aria-label="Change ${esc(it.n)}">${esc(it.n)}<small>${n0(it.k)} kcal · ${n0(it.p)}g protein</small></button>${p.unweighed ? `<div class="g por"><input inputmode="decimal" data-q="${i}" value="${partNum(p, it.g)}" aria-label="Portions of ${esc(it.n)}"></div>` : `<div class="g"><input inputmode="decimal" data-g="${i}" value="${Math.round(it.g * 10) / 10}" aria-label="Grams of ${esc(it.n)}"></div>`}<button class="del" data-rm="${i}" aria-label="Remove ${esc(it.n)}">✕</button><div class="chips wrap">${byGrams(p) ? gramChips(it.g, i) : PARTS.map(([x, t]) => `<button class="chip" data-part="${x}" data-i="${i}" aria-pressed="${Math.abs(it.g - x * onePart(p)) < 1}" aria-label="${t} portion${x > 1 ? "s" : ""} of ${esc(it.n)}">${t}</button>`).join("")}</div></div>`;
 };
+const gramChips = (g, i) => quickG().map((x) => `<button class="chip" data-gq="${x}" ${i === undefined ? "" : `data-i="${i}"`} aria-pressed="${num(g) === x}">${x}g</button>`).join("");
 const potChips = () => { const ps = livePots(); return ps.length ? `<h3>From your batches</h3><div class="chips wrap">${ps.map((p) => { const on = SH.items.some((i) => i.pot === p.id); return `<button class="chip" data-from="${p.id}" aria-pressed="${on}">${on ? "✓ " : "+ "}${esc(p.name)}</button>`; }).join("")}</div>` : ""; };
 const plainLine = (it, i) => it.n ? `<div class="line"><button class="name" data-pick="${i}" aria-label="Change ${esc(it.n)}">${esc(it.n)}<small>${n0(it.k)} kcal · ${n0(it.p)}g protein${it.guess ? ' · <span class="flag">guessed weight</span>' : it.ai ? ' · <span class="flag">estimate</span>' : it.est ? ' · <span class="flag">typical recipe</span>' : ""}</small></button><div class="g"><input inputmode="decimal" data-g="${i}" value="${Math.round(it.g * 10) / 10}" aria-label="Grams of ${esc(it.n)}"></div><button class="del" data-rm="${i}" aria-label="Remove ${esc(it.n)}">✕</button></div>`
   : `<div class="line miss"><button class="name" data-pick="${i}">${esc(it.label)}<small class="flag">Not sure what this is. Tap to choose.</small></button><div class="g"><input inputmode="decimal" data-g="${i}" value="${it.g}" aria-label="Grams"></div><button class="del" data-rm="${i}" aria-label="Remove">✕</button></div>`;
-const totalHTML = () => { const t = Core.sum(SH.items); return `<div id="tot" class="col" style="gap:10px"><div class="row between base"><span class="muted sm">Total</span><span class="big">${n0(t.k)} <span class="sm muted">kcal</span></span></div>${macros(t)}</div>`; };
-const example = (pot) => SH.plate ? "Two chicken thighs and some broccoli" : SH.items.length || SH.title ? (AI.on() ? "Add or change anything: 'make it 300g oats and take out the raisins'" : "Add more: 'and a tablespoon of honey'") : pot ? "I'm making carrot cake oats with 200g oats, 2 grated carrots and 300ml milk. It makes 5 portions" : "I had 150g bulgur wheat, two chicken thighs and some broccoli";
+const totalHTML = (name = "Total") => { const t = Core.sum(SH.items); return `<div id="tot" class="col" style="gap:10px"><div class="row between base"><span class="muted sm" id="totname">${name}</span><span class="big">${n0(t.k)} <span class="sm muted">kcal</span></span></div>${macros(t)}</div>`; };
+const example = (pot) => SH.plate ? "Two chicken thighs and some broccoli" : SH.items.length || SH.title ? (AI.on() ? "Add or change anything: 'make it 300g oats and take out the raisins'" : "Add more: 'and a tablespoon of honey'") : pot ? "I'm making carrot cake oats with 200g oats, 2 grated carrots and 300ml milk. " + (gramsMode() ? "It weighs 900g cooked" : "It makes 5 portions") : "I had 150g bulgur wheat, two chicken thighs and some broccoli";
 const textBox = (pot) => `${SH.reply ? `<div class="note" role="status"><span>${esc(SH.reply)}</span></div>` : ""}<label>${SH.plate ? "Anything else on the plate?" : SH.items.length || SH.title ? "Anything to add or change?" : pot ? "Tell me what you're making" : "Tell me what you had"}<textarea id="text" rows="4" placeholder="${esc(example(pot))}">${esc(SH.text)}</textarea></label>${AI.on() ? "" : '<span class="xs muted">For everyday speech, <button class="inline" data-do="smart">turn on the smart helper</button>.</span>'}<button class="btn ${SH.items.length ? "alt" : ""}" data-do="work" ${SH.wait ? "disabled" : ""}>${SH.wait ? "Working it out…" : SH.items.length ? "Update" : "Work it out"}</button>`;
 function sLog() {
   const src = SH.photoSrc ? `src="${SH.photoSrc}"` : SH.photo ? `data-photo="${SH.photo}"` : "";
   return `${head(SH.id ? "Edit meal" : SH.plate ? "Make a plate" : "Log a meal")}${src ? `<img class="hero" ${src} alt="Your meal">` : ""}
   <div class="chips wrap">${MEALS.map((m) => `<button class="chip" data-meal="${m}" aria-pressed="${SH.meal === m}">${m}</button>`).join("")}</div>
-  ${potChips()}${SH.plate ? SH.items.map(lineHTML).join("") : ""}
+  ${potChips()}${SH.plate && SH.items.length ? `${SH.items.map(lineHTML).join("")}<div class="card plate">${totalHTML("Whole plate")}</div>` : ""}
   ${textBox(false)}${SH.err ? `<p class="err" role="alert">${esc(SH.err)}</p>` : ""}
   ${SH.plate ? "" : SH.items.map(lineHTML).join("")}<div class="two"><button class="btn alt" data-do="pickNew">Search foods</button><button class="btn alt" data-do="${src ? "unphoto" : "addphoto"}">${src ? "Remove photo" : "Add photo"}</button></div>
-  ${SH.items.length ? `${totalHTML()}${SH.id || SH.saved ? "" : `<label class="switch">Save as a favourite<input type="checkbox" id="fav" ${SH.fav ? "checked" : ""}></label>`}<label>Name (optional)<input id="title" value="${esc(SH.title || "")}" placeholder="e.g. Carrot cake porridge"></label><button class="btn" data-do="savelog">${SH.id ? "Save changes" : "Log it"}</button>` : ""}
+  ${SH.items.length ? `${SH.plate ? "" : totalHTML()}${SH.id || SH.saved ? "" : `<label class="switch">Save as a favourite<input type="checkbox" id="fav" ${SH.fav ? "checked" : ""}></label>`}<label>Name (optional)<input id="title" value="${esc(SH.title || "")}" placeholder="e.g. Carrot cake porridge"></label><button class="btn" data-do="savelog">${SH.id ? "Save changes" : "Log it"}</button>` : ""}
   ${SH.id ? `<button class="btn alt" data-do="again">Log this again today</button><button class="btn plain" data-do="dellog">Delete</button>` : ""}`;
 }
+/* "what would my serving be?", worked out before the batch is saved */
+const asIs = (x) => x === null || x === undefined ? "" : Math.round(x * 100) / 100;
+function serving() {
+  const w = num(SH.cooked), s = num(SH.serves), y = SH.try || (gramsMode() ? { by: "g", v: "100" } : { by: "p", v: "1" }), v = num(y.v), whole = y.by === "p" ? s : w;
+  const share = v > 0 && whole > 0 ? v / whole : null;
+  return { share, p: y.by === "p" ? y.v : share && s > 0 ? asIs(share * s) : "", g: y.by === "g" ? y.v : share && w > 0 ? Math.round(share * w) : "",
+    msg: share > 1.001 ? "That's more than the whole batch." : share || !(v > 0) ? "" : y.by === "p" ? "Fill in how many portions it makes, and I'll work this out." : "Fill in the cooked weight above and I can work out grams. Food changes weight as it cooks, so I'd only be guessing without it." };
+}
+const servingOut = () => { const x = serving(); if (!x.share) return `<p class="sm muted" id="try">${x.msg}</p>`; const t = Core.sum(SH.items); Core.KEYS.forEach((k) => { t[k] *= x.share; }); return `<div id="try" class="col" style="gap:10px"><div class="row between base"><span class="muted sm">This serving</span><span class="big">${n0(t.k)} <span class="sm muted">kcal</span></span></div>${macros(t)}${x.msg ? `<p class="err">${x.msg}</p>` : ""}</div>`; };
+const servingHTML = () => { const x = serving(); return `<h3>Check a serving</h3><div class="${gramsMode() && !SH.serves ? "" : "two"}">${gramsMode() && !SH.serves ? "" : `<label>Portions<input id="tryp" inputmode="decimal" value="${esc(x.p)}" placeholder="e.g. 1"></label>`}<label>Grams<input id="tryg" inputmode="decimal" value="${esc(x.g)}" placeholder="e.g. 60"></label></div>${servingOut()}`; };
+function refresh(t) {
+  const tot = $("#tot", sheet); if (tot) tot.outerHTML = totalHTML($("#totname", sheet).textContent);
+  if (!$("#try", sheet)) return; const x = serving(); if (t.id !== "tryp" && $("#tryp")) $("#tryp").value = x.p; if (t.id !== "tryg") $("#tryg").value = x.g; $("#try").outerHTML = servingOut();
+}
+function splitHTML() {
+  const g = gramsMode(), w = `<label>Cooked weight (g)<input id="cooked" inputmode="numeric" value="${esc(SH.cooked || "")}" placeholder="e.g. 900"></label>`, s = `<label>${g ? "Portions (optional)" : "Portions it makes"}<input id="serves" inputmode="decimal" value="${esc(SH.serves || "")}" placeholder="e.g. 5"></label>`;
+  return g ? `<h3>Finished weight</h3>${SH.serves ? `<div class="two">${w}${s}</div>` : w}<span class="xs muted">Weigh it once it's cooked, without the pot. You can save now and add this later.</span>` : `<h3>How will you split it?</h3><div class="two">${s}${w.replace("Cooked", "Or cooked")}</div><span class="xs muted">Portions is easiest. Weigh the finished dish if you like to serve by grams.</span>`;
+}
 function sPot() {
-  const raw = SH.items.reduce((t, i) => t + (i.g || 0), 0), started = SH.items.length || SH.title, serves = num(SH.serves), per = serves > 0 && SH.items.length ? Core.sum(SH.items).k / serves : 0;
+  const started = SH.items.length || SH.title;
   return `${head(SH.edit ? "Edit batch" : "Batch cook")}${started ? `<label>Dish name<input id="title" value="${esc(SH.title || "")}" placeholder="e.g. Carrot cake oats"></label>` : ""}${SH.items.length ? `<h3>What's in it</h3>${SH.items.map(lineHTML).join("")}` : ""}${SH.err ? `<p class="err" role="alert">${esc(SH.err)}</p>` : ""}${textBox(true)}<button class="btn plain" data-do="pickNew">Search foods instead</button>
-  ${SH.items.length ? `<h3>How will you split it?</h3><div class="two"><label>Portions it makes<input id="serves" inputmode="decimal" value="${esc(SH.serves || "")}" placeholder="e.g. 5"></label><label>Or cooked weight (g)<input id="cooked" inputmode="numeric" value="${esc(SH.cooked || "")}" placeholder="optional"></label></div><span class="xs muted">Portions is easiest. Weigh the finished dish only if your portions vary.</span>${totalHTML()}<p class="sm muted" id="each">${per ? `${n0(per)} kcal a portion` : ""}</p>${SH.edit && A.logs.some((l) => l.items.some((i) => i.fid === "pot:" + SH.edit)) ? '<p class="sm muted">Meals you\'ve already logged from this batch will be corrected too.</p>' : ""}<button class="btn" data-do="savepot">${SH.edit ? "Save changes" : "Save batch"}</button>` : ""}`;
+  ${SH.items.length ? `${splitHTML()}${totalHTML("Whole batch")}${servingHTML()}${SH.edit && A.logs.some((l) => l.items.some((i) => i.fid === "pot:" + SH.edit)) ? '<p class="sm muted">Meals you\'ve already logged from this batch will be corrected too.</p>' : ""}<button class="btn" data-do="savepot">${SH.edit ? "Save changes" : "Save batch"}</button>` : ""}`;
 }
 const shares = (p) => Math.round((p.left / p.cooked) * p.serves * 10) / 10;
-const leftOf = (p) => p.serves ? `${shares(p)} of ${p.serves} portions left` : `${n0(p.left)}g left of ${n0(p.cooked)}g`;
+const leftOf = (p) => !byGrams(p) ? `${shares(p)} of ${p.serves} portions left` : `${n0(p.left)}g left of ${n0(p.cooked)}g`;
 function sPortion() {
-  const p = A.pots.find((x) => x.id === SH.pot), live = p.left > 5 && !p.done;
-  return `${head(esc(p.name))}${live ? `<p class="muted sm">${leftOf(p)}</p><div class="chips wrap">${MEALS.slice(0, 4).map((m) => `<button class="chip" data-meal="${m}" aria-pressed="${SH.meal === m}">${m}</button>`).join("")}</div>${p.serves ? `<div class="chips wrap">${[0.5, 1, 1.5, 2].map((x) => `<button class="chip" data-share="${x}" aria-pressed="${Math.abs(SH.g - (x * p.cooked) / p.serves) < 1}">${x === 0.5 ? "½" : x === 1.5 ? "1½" : x} portion${x > 1 ? "s" : ""}</button>`).join("")}</div>` : ""}<label ${p.unweighed ? "hidden" : ""}>My portion (g)<input id="portion" inputmode="numeric" value="${SH.g}"></label><div id="ptot">${macrosFor(p, SH.g)}</div><button class="btn" data-do="logpot">Log it</button><button class="btn alt" data-do="toplate">Add more to this plate</button><button class="btn plain" data-do="potdone">All gone</button>` : macros(p.per) + '<p class="xs muted">Per 100g</p>'}
-  <button class="btn alt" data-do="editpot">Edit this batch</button><button class="btn alt" data-do="recook">Cook this again</button><button class="btn plain" data-do="delpot">Delete batch</button><span class="xs muted">If you delete it, meals you've already logged stay in your diary.</span>`;
+  const p = A.pots.find((x) => x.id === SH.pot), live = p.left > 5 && !p.done, g = byGrams(p);
+  const weigh = live && needsWeight(p) ? `<label>${p.left < p.cooked - 1 ? "What's left weighs (g)" : "Cooked weight (g)"}<input id="weigh" inputmode="numeric" placeholder="e.g. 900"></label><span class="xs muted">Weigh it without the pot. Then you can serve by grams.</span><button class="btn" data-do="weigh">Save weight</button>` : "";
+  const serve = live && canServe(p) ? `<p class="muted sm">${leftOf(p)}</p>${SH.back ? "" : `<div class="chips wrap">${MEALS.slice(0, 4).map((m) => `<button class="chip" data-meal="${m}" aria-pressed="${SH.meal === m}">${m}</button>`).join("")}</div>`}<div class="chips wrap">${g ? gramChips(SH.g) : PARTS.map(([x, t]) => `<button class="chip" data-share="${x}" aria-pressed="${Math.abs(SH.g - x * onePart(p)) < 1}">${t} portion${x > 1 ? "s" : ""}</button>`).join("")}</div><div class="${g || p.unweighed ? "" : "two"}">${g ? "" : `<label>Portions<input id="por" inputmode="decimal" value="${partNum(p, num(SH.g) || 0)}"></label>`}<label ${p.unweighed ? "hidden" : ""}>${g ? "How much are you having? (g)" : "Or grams"}<input id="portion" inputmode="decimal" value="${SH.g}"></label></div><div id="ptot">${macrosFor(p, SH.g)}</div>${SH.back ? '<button class="btn" data-do="toplate">Add to my plate</button>' : '<button class="btn" data-do="logpot">Log it</button><button class="btn alt" data-do="toplate">Add more to this plate</button>'}` : "";
+  return `${head(esc(p.name))}${weigh}${weigh && serve ? "<h3>Or go by portions for now</h3>" : ""}${serve}${SH.back ? '<button class="btn plain" data-do="back">Back to my plate</button>' : `${live ? '<button class="btn plain" data-do="potdone">All gone</button>' : macros(p.per) + '<p class="xs muted">Per 100g</p>'}
+  <button class="btn alt" data-do="editpot">Edit this batch</button><button class="btn alt" data-do="recook">Cook this again</button><button class="btn plain" data-do="delpot">Delete batch</button><span class="xs muted">If you delete it, meals you've already logged stay in your diary.</span>`}`;
 }
 const macrosFor = (p, g) => { const t = Core.forGrams(p.per, num(g) || 0); return `<p class="big" style="margin-bottom:8px">${n0(t.k)} <span class="sm muted">kcal</span></p>${macros(t)}`; };
 function sPick() { return `${head("Choose a food")}<input id="q" type="search" placeholder="Search" value="${esc(SH.q)}" aria-label="Search foods" autocapitalize="off"><div id="hits" class="col" style="gap:8px">${hits()}</div><button class="btn alt" data-do="label">Add a food from its label</button><button class="btn plain" data-do="back">Back</button>`; }
@@ -206,9 +235,15 @@ const hits = () => { const all = allFoods(SH.back.kind === "pot"), xs = SH.q.tri
 function sLabel() { const f = SH.food || {}, v = (k) => (f[k] === undefined ? "" : Math.round(f[k] * 10) / 10); return `${head(SH.title || "Add from a label")}${SH.note ? `<div class="note" role="alert"><strong>${esc(SH.note)}</strong><span class="sm">${esc(SH.msg)}</span></div>` : `<p class="sm muted">${esc(SH.msg || "Use the 'per 100g' column on the packet.")}</p>`}<form id="label" class="col" style="gap:12px"><label>Name<input name="n" value="${esc(f.n || SH.q || "")}" required maxlength="80"></label><div class="two"><label>Calories (kcal)<input name="k" inputmode="decimal" value="${v("k")}" required></label><label>Protein (g)<input name="p" inputmode="decimal" value="${v("p")}" required></label><label>Carbohydrate (g)<input name="c" inputmode="decimal" value="${v("c")}" required></label><label>Fat (g)<input name="f" inputmode="decimal" value="${v("f")}" required></label><label>Fibre (g)<input name="fb" inputmode="decimal" value="${v("fb")}"></label></div><p class="err" id="label-err" role="alert"></p><button class="btn">Save food</button></form>`; }
 function sScan() { return `${head("Scan a barcode")}<div class="cam" id="cambox"><video id="vid" playsinline muted autoplay></video><canvas id="still" hidden></canvas><i class="frame"></i></div><p class="scan-msg" id="scan-msg" role="status">Starting the camera…</p><button class="btn alt" data-do="codephoto">Take a photo of the barcode instead</button><form id="code" class="row"><input name="code" inputmode="numeric" placeholder="Or type the number" aria-label="Barcode number"><button class="btn" style="width:auto">Find</button></form><p class="xs muted">Only the barcode number is sent, to Open Food Facts, to look up the product.</p>`; }
 function sSaved() { const s = A.saved.find((x) => x.id === SH.id); return `${head(esc(s.name))}${macros(Core.sum(s.items))}<p class="sm muted">${esc(s.items.map((i) => `${i.n} ${n0(i.g)}g`).join(", "))}</p><button class="btn" data-do="usesaved">Log it</button><button class="btn plain" data-do="delsaved">Remove favourite</button>`; }
+/* the last 7 full days (never before the first ever entry), or just today */
+function ptMessage(range) {
+  const t = today(), first = loggedDays()[0], ds = range === "today" ? [t] : Array.from({ length: 7 }, (_, i) => Core.addDays(t, i - 7)).filter((d) => first && d >= first);
+  return Core.ptText(ds.map((d) => ({ date: d, target: Core.targetOn(d, SET), sum: dayTotal(d), meals: dayLogs(d).sort((a, b) => MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal) || a.at - b.at).map((l) => ({ meal: l.meal, name: title(l), k: itemSum(l).k })) })), range === "today");
+}
+function sPt() { const x = ptMessage(SH.range); return `${head("Copy for my PT")}<div class="seg"><button data-pt="week" aria-pressed="${SH.range === "week"}">Last 7 days</button><button data-pt="today" aria-pressed="${SH.range === "today"}">Just today</button></div>${x ? `<label>Change anything you like first<textarea id="pttext" rows="16">${esc(x)}</textarea></label><button class="btn" data-do="copypt">Copy</button><span class="xs muted">Your cycle, photos and period dates are never included. In WhatsApp, the stars turn into bold.</span>` : `<p class="muted">${SH.range === "today" ? "Nothing logged today yet." : "There's no full day logged yet. Today isn't counted until it's finished."}</p>`}`; }
 function sPeriod() { return `${head("Log period start")}<label>First day<input id="pdate" type="date" value="${today()}" max="${today()}"></label><p class="err" id="p-err" role="alert"></p><button class="btn" data-do="saveperiod">Save</button>`; }
-const smartBox = () => { const u = AI.usage(); return AI.on() ? `<p class="sm">On. You can talk to Nourish the way you'd talk to a person.</p><p class="sm muted">This month: ${n0(u.calls)} request${u.calls === 1 ? "" : "s"}, ${u.usd < 0.01 ? "less than 1 cent" : `about $${u.usd.toFixed(2)}`}. It pauses at $${AI.CAP} a month.</p><button class="btn plain" data-do="dropkey">Remove my key from this phone</button>` : `<p class="sm muted">Claude can work out dish names, foods and amounts from everyday speech. Paste an API key from platform.claude.com. It stays on this phone and isn't included in backups. What you say in the food box, and the names of your saved foods and batches (with batch portion sizes), go to Anthropic. Your photos, targets, cycle and diary don't.</p><label>Claude API key<input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label><button class="btn alt" data-do="savekey">Turn on</button>`; };
-function sSettings() { return `${head("Settings")}<form id="settings" class="col" style="gap:12px">${setFields(SET)}<button class="btn">Save</button></form><h3 id="smart">Smart helper</h3>${smartBox()}<h3>Backup</h3><p class="sm muted">Your diary lives only on this phone. Save a backup to Files now and then, and before you delete the app or change phones.</p><button class="btn alt" data-do="backup">Save a backup</button><button class="btn plain" data-do="restore">Restore from a backup</button><p class="xs muted">${n0(A.logs.length)} meals logged${SET.backup ? ` · last backup ${nice(SET.backup, { day: "numeric", month: "long" })}` : " · no backup yet"}</p>`; }
+const smartBox = () => { const u = AI.usage(); return AI.on() ? `<p class="sm">On. You can talk to Nourish the way you'd talk to a person.</p><p class="sm muted">This month: ${n0(u.calls)} request${u.calls === 1 ? "" : "s"}, ${u.usd < 0.01 ? "less than 1 cent" : `about $${u.usd.toFixed(2)}`}. It pauses at $${AI.CAP} a month.</p><button class="btn plain" data-do="dropkey">Remove my key from this phone</button>` : `<p class="sm muted">Claude can work out dish names, foods and amounts from everyday speech. Paste an API key from platform.claude.com. It stays on this phone and isn't included in backups. What you say in the food box, and the names of your saved foods and batches (with your usual serving), go to Anthropic. Your photos, targets, cycle and diary don't.</p><label>Claude API key<input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label><button class="btn alt" data-do="savekey">Turn on</button>`; };
+function sSettings() { return `${head("Settings")}<form id="settings" class="col" style="gap:12px">${setFields(SET)}<button class="btn">Save</button></form><h3 id="dishup">Dishing up</h3><p class="sm muted">How you take food from your batches.</p><div class="seg"><button data-by="g" aria-pressed="${gramsMode()}">Grams</button><button data-by="p" aria-pressed="${!gramsMode()}">Portions</button></div>${gramsMode() ? `<form id="quick" class="col" style="gap:12px"><label>Quick amounts (g)<input name="quick" value="${quickG().join(", ")}" placeholder="60, 100, 150, 200"></label><p class="err" id="quick-err" role="alert"></p><button class="btn alt">Save amounts</button></form>` : ""}<h3 id="smart">Smart helper</h3>${smartBox()}<h3>Backup</h3><p class="sm muted">Your diary lives only on this phone. Save a backup to Files now and then, and before you delete the app or change phones.</p><button class="btn alt" data-do="backup">Save a backup</button><button class="btn plain" data-do="restore">Restore from a backup</button><p class="xs muted">${n0(A.logs.length)} meals logged${SET.backup ? ` · last backup ${nice(SET.backup, { day: "numeric", month: "long" })}` : " · no backup yet"}</p>`; }
 
 /* ---------- actions ---------- */
 function keep() { if (!SH) return; const g = (id) => $("#" + id, sheet); if (g("text")) SH.text = g("text").value; if (g("title")) SH.title = g("title").value.trim(); if (g("cooked")) SH.cooked = g("cooked").value; if (g("serves")) SH.serves = g("serves").value; if (g("fav")) SH.fav = g("fav").checked; }
@@ -228,12 +263,14 @@ async function addText() {
     if (SH !== sh) return;
   }
   sh.reply = "";
-  const many = pot ? Core.serves(t) : { n: 0, rest: t }; if (many.n > 0 && many.n <= 50) sh.serves = many.n;
+  const heavy = pot ? Core.weighs(t) : { g: 0, rest: t }; if (heavy.g) sh.cooked = heavy.g;
+  const many = pot ? Core.serves(heavy.rest) : { n: 0, rest: t }; if (many.n > 0 && many.n <= 50) sh.serves = many.n;
   const d = pot || !sh.title ? Core.dish(many.rest) : { title: "", rest: many.rest }, got = d.rest ? Core.parse(d.rest, allFoods(pot), { pot }) : [];
   if (d.title) sh.title = d.title;
-  if (!got.length && !d.title && !many.n) { sh.err = `${sorry} I couldn't find a food in that. Try 'chicken thighs 150g'.`.trim(); return; }
+  if (!got.length && !d.title && !many.n && !heavy.g) { sh.err = `${sorry} I couldn't find a food in that. Try 'chicken thighs 150g'.`.trim(); return; }
   got.forEach((x) => sh.items.push(x.food ? add(x.food, x.grams, x.guess) : { label: x.label, g: x.grams }));
   sh.text = ""; sh.err = sorry; if (many.n) sh.reply = `Split into ${many.n} portion${many.n === 1 ? "" : "s"}.`;
+  if (heavy.g) sh.reply = `Cooked weight: ${n0(heavy.g)}g.`;
   if (!got.length && d.title) sh.reply = `${d.title}, lovely. What's going in it?`;
 }
 /* same food, new weight */
@@ -262,7 +299,7 @@ async function saveLog(o) {
 function enough(items, id) {
   const old = id ? A.logs.find((l) => l.id === id).items : [], tot = (xs, p) => xs.reduce((t, i) => t + (i.pot === p.id ? i.g : 0), 0);
   const p = A.pots.find((x) => tot(items, x) > x.left + tot(old, x) + 1); if (!p) return true;
-  const has = p.left + tot(old, p); SH.err = `You only have ${p.serves ? partsOf(p, has) : `${n0(has)}g`} of ${p.name} left.`; drawSheet(); return false;
+  const has = p.left + tot(old, p); SH.err = `You only have ${!byGrams(p) ? partsOf(p, has) : `${n0(has)}g`} of ${p.name} left.`; drawSheet(); return false;
 }
 const useSaved = async (id) => { const s = A.saved.find((x) => x.id === id); await saveLog({ items: s.items, title: s.name, saved: id, date: DAY, meal: /tea|coffee|latte/i.test(s.name) ? "Drink" : mealNow() }); render(); toast(`${s.name} logged`); };
 
@@ -285,35 +322,42 @@ const DO = {
   savelog: async () => { keep(); if (!(await ready()) || !enough(SH.items, SH.id)) return; const edit = !!SH.id; await saveLog(SH); closeSheet(); toast(edit ? "Saved" : "Logged. Look at you."); },
   dellog: async () => { if (!confirm("Delete this meal?")) return; const l = A.logs.find((x) => x.id === SH.id); await DB.batch([...potOps(l.items, []), ...(l.photo ? [["del", "photos", l.photo]] : []), ["del", "logs", l.id]]); await reload(); closeSheet(); toast("Deleted"); },
   again: async () => { keep(); if (!(await ready()) || !enough(SH.items)) return; await saveLog({ items: SH.items, title: SH.title, saved: SH.saved, date: today(), meal: mealNow() }); DAY = today(); closeSheet(); toast("Logged again"); },
-  same: async () => { for (const l of dayLogs(Core.addDays(DAY, -1))) await saveLog({ items: l.items.map(({ pot, ...i }) => i), title: l.title, saved: l.saved, date: DAY, meal: l.meal }); render(); toast("Copied. Edit anything that changed."); },
   plate: () => openSheet(newLog({ plate: true })),
-  toplate: () => { const f = allFoods().find((x) => x.pot === SH.pot), g = num($("#portion").value); if (!(g > 0)) return toast("Add your portion in grams"); openSheet(newLog({ plate: true, meal: SH.meal, items: [add(f, g)] })); },
+  toplate: () => { const f = allFoods().find((x) => x.pot === SH.pot), g = num($("#portion").value); if (!(g > 0)) return toast("Add how much you're having"); if (SH.back) { SH.back.items.push(add(f, g)); return openSheet(SH.back); } openSheet(newLog({ plate: true, meal: SH.meal, items: [add(f, g)] })); },
   newpot: () => { openSheet({ kind: "pot", items: [], text: "" }); $("#text", sheet).focus(); },
   recook: () => { const p = A.pots.find((x) => x.id === SH.pot); openSheet({ kind: "pot", items: structuredClone(p.items), text: "", title: p.name, serves: p.serves || "" }); },
   editpot: () => { const p = A.pots.find((x) => x.id === SH.pot); openSheet({ kind: "pot", edit: p.id, items: structuredClone(p.items), text: "", title: p.name, serves: p.serves || "", cooked: p.unweighed ? "" : p.cooked }); },
+  weigh: async () => {
+    const v = $("#weigh").value, { pot, back, meal } = SH; if (!(num(v) >= 50 && num(v) <= 30000)) return toast("Add the weight in grams, like 900");
+    const o = A.pots.find((x) => x.id === pot); DO.editpot(); SH.cooked = String(Math.round((num(v) * o.cooked) / o.left)); drawSheet(); await DO.savepot(); if (SH) return;
+    const p = A.pots.find((x) => x.id === pot); if (!back) return openSheet({ kind: "portion", pot, g: startWith(p), meal });
+    const f = allFoods().find((x) => x.pot === pot); back.items.push(add(f, f.dp)); openSheet(back);
+  },
   savepot: async () => {
     keep(); if (!(await ready())) return; if (!SH.title) { SH.err = "Give it a name first."; return drawSheet(); }
     const items = clean(SH.items), raw = items.reduce((t, i) => t + i.g, 0), typed = num(SH.cooked), serves = num(SH.serves), bad = (m) => { SH.err = m; drawSheet(); };
     if (String(SH.serves || "").trim() && !(serves > 0 && serves <= 50)) return bad("Portions should be between 1 and 50.");
     if (String(SH.cooked || "").trim() && !(typed >= 50 && typed <= 30000)) return bad("The cooked weight should be in grams, like 1900.");
-    if (!typed && !serves) return bad("How many portions does it make? Or weigh it once it's cooked.");
+    if (!typed && !serves && !gramsMode()) return bad("How many portions does it make? Or weigh it once it's cooked.");
     const w = typed || raw, was = SH.edit && A.pots.find((p) => p.id === SH.edit), p = { id: was ? was.id : uid(), name: SH.title, items: items.map(({ pot, ...i }) => i), cooked: w, left: w, per: Core.per100(Core.sum(items), w), at: was ? was.at : Date.now(), ...(was && was.done ? { done: true } : {}), ...(serves ? { serves } : {}), ...(typed ? {} : { unweighed: true }) };
     if (was) {
       const by = Core.potScale(was, p), used = (was.cooked - was.left) * by;
-      if (used > w + 1) return bad(p.serves ? `You've already logged ${Math.round((used / w) * p.serves * 10) / 10} portions of this, so it can't make fewer than that.` : `You've already logged ${n0(used)}g of this, so it can't weigh less than that.`);
+      if (used > w + 1) return bad(!byGrams(p) && p.serves ? `You've already logged ${Math.round((used / w) * p.serves * 10) / 10} portions of this, so it can't make fewer than that.` : `You've already logged ${n0(used)}g of this, so it can't weigh less than that.`);
       p.left = Math.max(0, w - used);
       const fid = "pot:" + p.id, fix = (x, name) => ({ ...x, [name]: x[name] === was.name ? p.name : x[name], items: x.items.map((i) => i.fid === fid ? { ...i, n: p.name, g: Math.round(i.g * by * 10) / 10, ...Core.forGrams(p.per, i.g * by) } : i) }), has = (x) => x.items.some((i) => i.fid === fid), meals = A.logs.filter(has);
       await DB.batch([["put", "pots", p], ...meals.map((l) => ["put", "logs", fix(l, "title")]), ...A.saved.filter(has).map((s) => ["put", "saved", fix(s, "name")])]);
       await reload(); closeSheet(); return toast(meals.length ? `Saved. ${meals.length} logged meal${meals.length === 1 ? "" : "s"} corrected.` : "Saved");
     }
     await DB.put("pots", p);
-    await reload(); closeSheet(); toast(serves ? "Saved. Tap it when you have a portion." : "Saved. Now just weigh your plate.");
+    await reload(); closeSheet(); toast(needsWeight(p) ? "Saved. Add its weight once it's cooked." : "Saved. It's ready for your plate.");
   },
-  logpot: async () => { const p = A.pots.find((x) => x.id === SH.pot), g = num($("#portion").value); if (!(g > 0)) return toast("Add your portion in grams"); if (g > p.left + 1) return toast(p.serves ? `Only ${shares(p)} portions left` : `Only ${n0(p.left)}g left`); await saveLog({ items: [{ ...mk({ n: p.name, id: "pot:" + p.id, pot: p.id, ...p.per }, g) }], date: DAY, meal: SH.meal, title: p.name }); closeSheet(); toast("Logged. Look at you."); },
+  logpot: async () => { const p = A.pots.find((x) => x.id === SH.pot), g = num($("#portion").value); if (!(g > 0)) return toast("Add how much you're having"); if (g > p.left + 1) return toast(!byGrams(p) ? `Only ${shares(p)} portions left` : `Only ${n0(p.left)}g left`); await saveLog({ items: [{ ...mk({ n: p.name, id: "pot:" + p.id, pot: p.id, ...p.per }, g) }], date: DAY, meal: SH.meal, title: p.name }); closeSheet(); toast("Logged. Look at you."); },
   potdone: async () => { const p = A.pots.find((x) => x.id === SH.pot); await DB.put("pots", { ...p, done: true }); await reload(); closeSheet(); },
   delpot: async () => { if (!confirm("Delete this batch?")) return; await DB.del("pots", SH.pot); await reload(); closeSheet(); },
   usesaved: async () => { const id = SH.id; closeSheet(); await useSaved(id); },
   delsaved: async () => { await DB.del("saved", SH.id); await reload(); closeSheet(); },
+  pt: () => openSheet({ kind: "pt", range: "week" }),
+  copypt: async () => { const e = $("#pttext"); try { await navigator.clipboard.writeText(e.value); } catch (_) { e.focus(); e.setSelectionRange(0, e.value.length); if (!document.execCommand("copy")) return toast("Press and hold the text to copy it"); } toast("Copied. Paste it to your PT."); },
   period: () => openSheet({ kind: "period" }),
   saveperiod: async () => { const d = $("#pdate").value, h = SET.cycle.history; if (!d || d > today()) return void ($("#p-err").textContent = "Pick today or an earlier date."); if (h.some((x) => Math.abs(Core.daysBetween(x, d)) < 14 && x !== d)) return void ($("#p-err").textContent = "There's already a start within two weeks of that. Remove it first if it was wrong."); SET.cycle.history = [...new Set([...h, d])].sort(); await saveSet(); closeSheet(); toast("Logged. Be gentle with yourself."); },
   hub: async () => {
@@ -455,7 +499,10 @@ document.addEventListener("click", guard(async (e) => {
   if (d.log) { const l = A.logs.find((x) => x.id === d.log); return openSheet({ kind: "log", text: "", ...structuredClone(l) }); }
   if (d.pot) return openSheet({ kind: "portion", pot: d.pot, g: startWith(A.pots.find((p) => p.id === d.pot)), meal: mealNow() });
   if (d.share) { const p = A.pots.find((x) => x.id === SH.pot); SH.g = Math.round(((+d.share * p.cooked) / p.serves) * 10) / 10; return drawSheet(); }
-  if (d.from) { keep(); const i = SH.items.findIndex((x) => x.pot === d.from); if (i < 0) { const f = allFoods().find((x) => x.pot === d.from); SH.items.push(add(f, f.dp, true)); } else SH.items.splice(i, 1); SH.err = ""; return drawSheet(); }
+  if (d.from) { keep(); const i = SH.items.findIndex((x) => x.pot === d.from); if (i < 0 && needsWeight(A.pots.find((p) => p.id === d.from))) return openSheet({ kind: "portion", pot: d.from, g: startWith(A.pots.find((p) => p.id === d.from)), meal: SH.meal, back: SH }); if (i < 0) { const f = allFoods().find((x) => x.pot === d.from); SH.items.push(add(f, f.dp, true)); } else SH.items.splice(i, 1); SH.err = ""; return drawSheet(); }
+  if (d.gq) { keep(); if (d.i === undefined) SH.g = +d.gq; else { const it = SH.items[+d.i], p = A.pots.find((x) => x.id === it.pot); SH.items[+d.i] = mk({ n: it.n, id: it.fid, pot: p.id, ...p.per }, +d.gq); } SH.err = ""; return drawSheet(); }
+  if (d.by) { SET.serveBy = d.by; await saveSet(); drawSheet(); $("#dishup").scrollIntoView(); return; }
+  if (d.pt) { SH.range = d.pt; return drawSheet(); }
   if (d.part) { keep(); const it = SH.items[+d.i], p = A.pots.find((x) => x.id === it.pot); SH.items[+d.i] = mk({ n: it.n, id: it.fid, pot: p.id, ...p.per }, Math.round(+d.part * onePart(p) * 10) / 10); SH.err = ""; return drawSheet(); }
   if (d.saved) return openSheet({ kind: "saved", id: d.saved });
   if (d.meal) { keep(); SH.meal = d.meal; if ($("#portion")) SH.g = $("#portion").value; return drawSheet(); }
@@ -464,20 +511,31 @@ document.addEventListener("click", guard(async (e) => {
   if (d.hit) return choose(SH.hits[+d.hit]);
   if (d.unperiod) { if (!confirm("Remove this date?")) return; SET.cycle.history = SET.cycle.history.filter((x) => x !== d.unperiod); await saveSet(); render(); }
 }));
-const startWith = (p) => Math.round(Math.min(p.serves ? p.cooked / p.serves : 350, p.left) * 10) / 10;
-function choose(food, guess) { const { back, i } = SH; if (i === null || i === undefined) back.items.push(add(food, food.dp || 100, true)); else back.items[i] = add(food, food.serves ? food.dp : back.items[i].g); back.err = ""; openSheet(back); }
+/* start from what was taken last time from this batch, or an earlier pot of the same dish */
+const lastTaken = (p) => { for (const l of [...A.logs].sort((a, b) => b.at - a.at)) for (const i of l.items) { const q = i.pot && A.pots.find((x) => x.id === i.pot); if (q && !q.unweighed && q.name === p.name) return i.g; } return 0; };
+const startWith = (p) => Math.round(Math.min(byGrams(p) ? lastTaken(p) || 100 : p.serves ? p.cooked / p.serves : 100, p.left) * 10) / 10;
+function choose(food, guess) { const { back, i } = SH; if (i === null || i === undefined) back.items.push(add(food, food.dp || 100, true)); else back.items[i] = add(food, food.pot ? food.dp : back.items[i].g); back.err = ""; openSheet(back); }
 sheet.addEventListener("input", (e) => {
   const t = e.target;
   if (t.dataset.g) { const it = SH.items[+t.dataset.g], g = Math.max(0, num(t.value) || 0), r = it.g ? g / it.g : null; const f = allFoods().find((x) => x.id === it.fid) || A.pots.filter((p) => "pot:" + p.id === it.fid).map((p) => p.per)[0];
     if (it.n) { if (!it.base) it.base = f ? Core.forGrams(f, 100) : it.g ? Core.per100(it, it.g) : null; if (it.base) Object.assign(it, Core.forGrams(it.base, g)); else if (r) Core.KEYS.forEach((k) => { it[k] *= r; }); }
-    it.g = g; it.guess = false; const s = $("small", t.closest(".line")); if (it.n) s.textContent = `${n0(it.k)} kcal · ${n0(it.p)}g protein`; const tot = $("#tot", sheet); if (tot) tot.outerHTML = totalHTML(); }
-  if (t.id === "serves") { const x = num(t.value); $("#each").textContent = x > 0 ? `${n0(Core.sum(SH.items).k / x)} kcal a portion` : ""; }
+    it.g = g; it.guess = false; const s = $("small", t.closest(".line")); if (it.n) s.textContent = `${n0(it.k)} kcal · ${n0(it.p)}g protein`; }
+  if (t.dataset.q) { const i = +t.dataset.q, it = SH.items[i], p = A.pots.find((x) => x.id === it.pot); SH.items[i] = mk({ n: it.n, id: it.fid, pot: p.id, ...p.per }, Math.round(Math.max(0, num(t.value) || 0) * onePart(p) * 10) / 10); $("small", t.closest(".line")).textContent = `${n0(SH.items[i].k)} kcal · ${n0(SH.items[i].p)}g protein`; }
+  if (t.dataset.g || t.dataset.q) { const it = SH.items[+(t.dataset.g || t.dataset.q)], p = it.pot && A.pots.find((x) => x.id === it.pot); t.closest(".line").querySelectorAll("[data-gq]").forEach((b) => b.setAttribute("aria-pressed", it.g === +b.dataset.gq)); if (p && p.serves) t.closest(".line").querySelectorAll("[data-part]").forEach((b) => b.setAttribute("aria-pressed", Math.abs(it.g - b.dataset.part * onePart(p)) < 1)); refresh(t); }
+  if (t.id === "serves" || t.id === "cooked") { SH[t.id] = t.value; refresh(t); }
+  if (t.id === "tryp" || t.id === "tryg") { SH.try = { by: t.id === "tryp" ? "p" : "g", v: t.value }; refresh(t); }
   if (t.id === "q") { SH.q = t.value; $("#hits").innerHTML = hits(); }
-  if (t.id === "portion") { SH.g = t.value; $("#ptot").innerHTML = macrosFor(A.pots.find((p) => p.id === SH.pot), t.value); }
+  if (t.id === "portion" || t.id === "por") {
+    const p = A.pots.find((x) => x.id === SH.pot); SH.g = t.id === "por" ? Math.round((num(t.value) || 0) * onePart(p) * 10) / 10 : t.value;
+    if (t.id === "por") $("#portion").value = SH.g; else if ($("#por")) $("#por").value = partNum(p, num(SH.g) || 0);
+    sheet.querySelectorAll("[data-gq]").forEach((b) => b.setAttribute("aria-pressed", num(SH.g) === +b.dataset.gq));
+    sheet.querySelectorAll("[data-share]").forEach((b) => b.setAttribute("aria-pressed", Math.abs((num(SH.g) || 0) - b.dataset.share * onePart(p)) < 1)); $("#ptot").innerHTML = macrosFor(p, SH.g);
+  }
 });
 document.addEventListener("submit", guard(async (e) => {
   e.preventDefault(); const f = e.target;
   if (f.id === "welcome" || f.id === "settings") { try { SET = { ...readFields(f, SET || { id: "main" }) }; } catch (err) { $("#set-err", f).textContent = err.message; return; } await saveSet(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); if (sheet.open) closeSheet(); else render(); return toast("Saved"); }
+  if (f.id === "quick") { const xs = [...new Set(new FormData(f).get("quick").split(/[^\d]+/).filter(Boolean).map(Number))].sort((a, b) => a - b); if (!xs.length || xs.length > 6 || xs.some((x) => x < 1 || x > 2000)) return void ($("#quick-err").textContent = "Add between 1 and 6 amounts, like 60, 100, 150."); SET.quick = xs; await saveSet(); drawSheet(); $("#dishup").scrollIntoView(); return toast("Saved"); }
   if (f.id === "code") return lookup(new FormData(f).get("code"));
   if (f.id === "label") {
     const v = Object.fromEntries(new FormData(f)), x = { id: uid(), n: v.n.trim(), st: "", dp: (SH.food && SH.food.dp) || 100, ...(SH.code ? { code: SH.code } : {}) }, err = (m) => { $("#label-err").textContent = m; };

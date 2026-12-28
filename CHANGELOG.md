@@ -17,4 +17,8 @@
 - Saved batches can be edited (name, ingredients, portions, cooked weight). Meals already logged from the batch are corrected to match.
 - The basic reader understands "it makes 5 portions". The microphone tip is gone.
 - Fixed: in a batch, dry quinoa, couscous and noodles, and raw mince, lamb, goat, fish and prawns, were counted as cooked. A whole cabbage and tins of tomatoes now get sensible weights.
+- Check a serving: before saving a batch, type portions or grams to see its calories, protein, carbs, fat and fibre. A plate shows its total as you change each amount.
+- Batches are served by grams, with quick amounts (60, 100, 150, 200g) you can change in Settings, or switch back to portions. A batch can be saved first and weighed later.
+- Copy for my PT (Summary): the last 7 full days, or just today, as a message to paste.
+- Make a plate is now on Today, not Batches, and replaces the "Add lunch" and "Same as the day before" buttons.
 - Make a plate: mix portions from several batches with any other food, and log it as one meal. Batches can also be added from the normal meal screen.
