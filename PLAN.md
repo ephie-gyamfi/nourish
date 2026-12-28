@@ -15,6 +15,10 @@ Make tracking home cooking so easy it actually happens, without the data leaving
 - 24 Dec: the calorie calculator waits until cut sizes are agreed with the PT. Targets are typed in for now.
 - 24 Dec: built-in foods are typical values written for this app; a test checks each one's calories against its protein, carbs, fat and fibre. CoFID can replace them later.
 - 27 Dec: own barcode matcher added, because ZXing alone read nothing once bars were slightly out of focus and sometimes misread text.
+- 28 Dec: optional Claude helper (`claude-haiku-5-5`, the cheapest current model). Known foods keep the app's own numbers; Claude's nutrition figures are only used for foods not in the list, and are checked. Without a key, or offline, the basic reader still works.
+- 28 Dec: batches can be split by portions, so weighing the finished dish is optional.
+- 28 Dec: editing a batch corrects meals already logged from it. If it was split by portions, the number of portions eaten stays the same; if the dish was weighed, the grams on the plate stay the same.
+- 28 Dec: "Make a plate" is the normal meal screen with batches first, so a mixed plate is one meal and each batch goes down by what was taken. A batch can't give more than it has left.
 
 ## Design rules
 Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B, accent #C2316B. Plum: background #24122A, ink #FFF2F6, accent #F5A3C0. Encouraging, never scolding: no red warnings about food, no praise for eating less.
@@ -49,6 +53,7 @@ Each logged item keeps its own copy of the numbers, so correcting a food later n
 | **Service worker** | The file that keeps a copy of the app for offline use |
 | **IndexedDB** | The browser's built-in database, on the phone |
 | **GitHub Pages / Actions** | Free web hosting / the robot that tests and publishes each change |
+| **API key** | A private code that lets the app use Claude and bills your account |
 | **CSP** | Content Security Policy: the list of addresses the app may contact |
 | **CoFID** | The UK government's food composition data |
 | **DPIA** | Data protection impact assessment |

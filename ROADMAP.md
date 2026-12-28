@@ -10,6 +10,8 @@
 - [ ] Check on the real iPhone: camera, the new barcode scanner (27 Dec), share to Files, dictation
 
 ## Version 1.5
+- [x] Smart helper: understand everyday speech with Claude (28 Dec)
+- [ ] Try the smart helper on real batch cooks and tune the wording in `ai.js`
 - [ ] Calorie calculator (agree cut sizes and safe floor with the PT first)
 - [ ] CoFID data in place of the built-in list (download the spreadsheet from gov.uk)
 - [ ] West African foods pack: weighed, tested recipes
@@ -17,7 +19,7 @@
 
 ## Version 2: native iPhone app
 - [ ] Reminders that know whether you've logged
-- [ ] Talk without the keyboard
+- [ ] Talk without the keyboard microphone
 
 ## After launch: portfolio
 - [ ] Privacy case study: one-page DPIA and simple threat model

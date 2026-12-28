@@ -6,7 +6,9 @@ A private food diary for iPhone. Snap it, say it or scan it, and get calories, p
 
 ## What it does
 - **Today:** log by photo, voice (keyboard microphone) or barcode; streak; progress against the day's target; one-tap favourites; same as the day before
-- **Pots:** cook once, weigh the finished pot, then weigh your portion
+- **Batches:** say what you're making and how many portions, then log a portion in a tap (or weigh it)
+- **Make a plate:** mix portions from several batches with any other food, as one meal
+- **Smart helper (optional):** Claude works out dish names, foods and amounts from everyday speech
 - **Cycle:** estimated phase, a target that follows it, and average eating by phase
 - **Summary:** week and month averages, favourites, what's going well
 - **Life Hub:** shares daily totals to a file the Life Hub reads
@@ -14,7 +16,8 @@ A private food diary for iPhone. Snap it, say it or scan it, and get calories, p
 
 ## Privacy
 - No account, no analytics, no server. The diary is in the phone's own storage.
-- One outside call: a scanned barcode number goes to Open Food Facts. The browser is told to block every other address, and a test checks it.
+- Two outside addresses, and the browser is told to block every other one: scanned barcode numbers go to Open Food Facts and, only if the smart helper is on, what you say in the food box plus the names of your saved foods and batches (with batch portion sizes) goes to Anthropic.
+- The Claude API key is typed in on the phone and stays there. It is never in this code or in a backup.
 - This repository is public so GitHub can host it for free. **Never put personal targets, dates or diary files in it.** `.gitignore` and a test guard against the obvious slips.
 
 ## Run it on a laptop
@@ -27,6 +30,7 @@ A private food diary for iPhone. Snap it, say it or scan it, and get calories, p
 | `foods.js` | Built-in foods, typical values per 100 g |
 | `core.js` | Understanding text, sums, streak, cycle. No screen code |
 | `scan.js` | Reading barcodes from the camera |
+| `ai.js` | Asks Claude to understand everyday speech |
 | `db.js` | Storage on the phone |
 | `app.js`, `styles.css`, `index.html` | The screens |
 | `sw.js`, `manifest.json` | Offline use and Home Screen install |

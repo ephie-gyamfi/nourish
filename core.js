@@ -59,8 +59,9 @@
       else if ((m = raw.match(/\b(\d+(?:\.\d+)?)\b(?!\s*%)/))) { qty = +m[1]; unit = "pc"; rest = raw.replace(m[0], " "); }
       else if ((m = raw.match(new RegExp(`\\ban?\\s+(${units})\\b`)))) { qty = 1; unit = UNIT[m[1]]; rest = raw.replace(m[0], " "); }
       const label = raw.trim();
-      const wanted = RAW.test(rest) ? "r" : COOKED.test(rest) ? "c" : pot ? "r" : "c";
-      const hits = search(rest, foods, wanted);
+      const wanted = RAW.test(rest) ? "r" : COOKED.test(rest) || unit === "tin" ? "c" : pot ? "r" : "c";
+      let hits = search(rest, foods, wanted);
+      if (unit === "tin") { const t = search("tinned " + rest, foods, wanted); if (hits[0] && t[0].s >= hits[0].s) hits = t; } // "a tin of tomatoes" is the tinned kind
       const food = hits[0] && hits[0].s > 0.55 ? hits[0].f : null;
       let grams = null, guess = false;
       const dp = food ? (hot && /milk|drink/i.test(food.n) ? 30 : food.dp || 100) : 100;
@@ -77,6 +78,31 @@
       out.push({ label, food, grams: Math.round(grams * 10) / 10, guess, near: hits.slice(0, 5).map((h) => h.f) });
     }
     return out;
+  }
+
+  /* "I'm making carrot cake oats with 200g oats" -> { title: "Carrot cake oats", rest: "200g oats" } */
+  function dish(text) {
+    const t = text.trim().replace(/[’]/g, "'").replace(/^(?:(?:ok(?:ay)?|so|right|um+|uh+|oh|hi|hey)\b[\s,]*)+/i, "");
+    const m = t.match(/^(?:(?:today|tonight|now)[\s,]+)?(?:(?:i'?m|i am|we'?re|we are|i was|i've been|i'?m going to|i want to|i'll|let'?s)\s+(?:just\s+|going to\s+|gonna\s+)?)?(?:making|make|cooking|baking|prepping|batch cooking)\s+(?:(?:a|an|some|my|the)\s+)?(?:(?:big\s+)?(?:batch|pot)\s+of\s+)?(?:(?:some|my)\s+)?([a-z][^\d,.:;\n]*?)(?:\s*[,.:;\n]\s*|\s+(?:with|using|out of|and it has|it has|and it's got|and i'm using|and i've got|so i've got)\s+|\s+(?=\d)|\s*$)([\s\S]*)$/i);
+    if (!m) return { title: "", rest: text };
+    const name = m[1].trim().replace(/\s+(?:today|tonight|for (?:the week|breakfast|lunch|dinner|meal prep))$/i, "");
+    return { title: name[0].toUpperCase() + name.slice(1), rest: m[2].trim() };
+  }
+
+  /* "200g oats. It makes 5 portions" -> { n: 5, rest: "200g oats" } */
+  const COUNT = "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)";
+  function serves(text) {
+    const re = new RegExp(`(?:^|[\\s,.;]+)(?:and\\s+)?(?:(?:it|this|that|which)(?:'ll|\\s+will|\\s+should)?\\s+)?(?:(?:makes?|serves?|does|gives|split into|enough for|for)\\s+(?:about\\s+|me\\s+)?${COUNT}\\s+(?:portions?|servings?|days?|meals?|people)|(?:serves|feeds)\\s+${COUNT})\\b`, "i");
+    const m = text.replace(/[’]/g, "'").match(re); if (!m) return { n: 0, rest: text };
+    const w = (m[1] || m[2]).toLowerCase(), n = +w || { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 }[w];
+    return { n, rest: (text.slice(0, m.index) + ", " + text.slice(m.index + m[0].length)).replace(/^[\s,.;]+|[\s,.;]+$/g, "") };
+  }
+
+  /* When a batch is corrected, how much its already-eaten grams change.
+     Portions eaten stay the same number of portions; weighed plates stay the weight they were. */
+  function potScale(was, now) {
+    if (!was.unweighed && !now.unweighed) return 1;
+    return was.serves && now.serves ? (now.cooked / now.serves) / (was.cooked / was.serves) : now.cooked / was.cooked;
   }
 
   /* ---- sums ---- */
@@ -110,6 +136,6 @@
     const c = s.cycleOn && s.cycle ? cycleOn(date, s.cycle) : null;
     return c && (c.phase === "Luteal" || c.phase === "Period due") ? s.maintenance : s.deficit;
   }
-  const api = { iso, addDays, daysBetween, wordNumbers, search, parse, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
+  const api = { iso, addDays, daysBetween, wordNumbers, search, parse, dish, serves, potScale, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
   if (typeof module !== "undefined") module.exports = api; else root.Core = api;
 })(this);

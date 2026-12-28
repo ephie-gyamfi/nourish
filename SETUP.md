@@ -21,5 +21,10 @@ Each file holds your whole diary's totals, so sending once a day, or once a week
 ## 4. Reminders (optional)
 Shortcuts → Automation → + → Time of Day → 10:30, daily, Run Immediately → **Show Notification** "Breakfast check-in". Repeat for 14:00 and 20:00.
 
-## 5. Back up
+## 5. Smart helper (optional)
+1. On platform.claude.com, make an API key just for Nourish. You need a little credit there; set a low monthly spending limit too.
+2. In Nourish: Settings → **Smart helper** → paste the key → **Turn on**.
+Never put the key in this folder or on GitHub. If you lose the phone, delete the key on platform.claude.com.
+
+## 6. Back up
 Settings (top right) → **Save a backup** → Files. Do it weekly, and always before deleting the app or changing phone. The backup includes your photos and cycle dates, so keep it somewhere private.

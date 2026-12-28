@@ -29,3 +29,28 @@ test("cycle phases and targets", () => {
   assert.equal(C.targetOn("2026-01-10", s), 2000); assert.equal(C.targetOn("2026-01-20", s), 2400);
   assert.equal(C.cycleOn("2025-12-01", s.cycle), null);
 });
+test("a dish name is a title, not an ingredient", () => {
+  for (const t of ["I'm making carrot cake oats", "oh, I'm making carrot cake oats", "Okay so I\u2019m making some carrot cake oats today", "making a batch of carrot cake oats"]) assert.deepEqual(C.dish(t), { title: "Carrot cake oats", rest: "" }, t);
+  assert.deepEqual(C.dish("I'm making leek stew with 500g leeks and 1 onion"), { title: "Leek stew", rest: "500g leeks and 1 onion" });
+  assert.deepEqual(C.dish("I'm making leek stew 500g leeks"), { title: "Leek stew", rest: "500g leeks" });
+  for (const t of ["cooked bulgur wheat 100g", "I had two eggs", "200g zorgle"]) assert.equal(C.dish(t).title, "", t);
+});
+test("simple fruit", () => { assert.deepEqual(got("pear"), [["Pear", 150]]); assert.deepEqual(got("two pears"), [["Pear", 300]]); assert.deepEqual(got("a pear and a banana"), [["Pear", 150], ["Banana", 110]]); });
+test("how many portions it makes is not a food", () => {
+  assert.deepEqual(C.serves("200g oats and 300ml milk. It makes 5 portions"), { n: 5, rest: "200g oats and 300ml milk" });
+  assert.deepEqual(C.serves("200g oats, enough for five days"), { n: 5, rest: "200g oats" });
+  assert.deepEqual(C.serves("it makes 4 portions with 200g oats"), { n: 4, rest: "with 200g oats" });
+  for (const t of ["two eggs", "200g oats", "2 portions of rice"]) assert.deepEqual(C.serves(t), { n: 0, rest: t }, t);
+});
+test("correcting a batch keeps portions as portions and weighed plates as weights", () => {
+  const u = (cooked, serves) => ({ cooked, serves, unweighed: true });
+  assert.equal(C.potScale(u(800, 1), u(800, 5)), 0.2); assert.equal(C.potScale(u(800, 4), u(1000, 4)), 1.25);
+  assert.equal(C.potScale({ cooked: 1900 }, { cooked: 1500 }), 1); assert.equal(C.potScale(u(800, 4), { cooked: 1200 }), 1.5);
+});
+test("things go into a batch dry or raw, and are eaten cooked", () => {
+  const pot = (t) => C.parse(t, FOODS, { pot: true }).map((x) => [x.food && x.food.n, x.grams]);
+  for (const [t, n] of [["quinoa", "Quinoa"], ["couscous", "Couscous"], ["noodles", "Noodles"], ["rice", "White rice"], ["pasta", "Pasta"], ["lentils", "Lentils"]]) { assert.deepEqual(pot("300g " + t), [[n + ", dry", 300]]); assert.deepEqual(got("150g " + t), [[n + ", cooked", 150]]); }
+  for (const [t, n] of [["beef mince", "Beef mince (5% fat)"], ["turkey mince", "Turkey mince"], ["goat", "Goat"], ["lamb", "Lamb"], ["salmon", "Salmon"], ["chicken thighs", "Chicken thigh, skinless"]]) { assert.deepEqual(pot("500g " + t), [[n + ", raw", 500]]); assert.deepEqual(got("150g " + t), [[n + ", cooked", 150]]); }
+  assert.deepEqual(pot("1 cabbage, 2 tins of tomatoes and a tin of coconut milk"), [["Cabbage", 900], ["Chopped tomatoes, tinned", 800], ["Coconut milk, tinned", 400]]);
+});
+test("an unknown tin does not break it", () => assert.equal(C.parse("a tin of zorgle", FOODS)[0].food, null));

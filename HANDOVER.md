@@ -17,4 +17,5 @@
 - Hub side: `life-hub/services/food_feed.py` reads the file, `life-hub/web/food.js` draws it. Originals are in `life-hub/archive/before-nourish/`.
 - Storage changes: raise the version in `db.js` and add an upgrade step. Never clear stores.
 - After a deploy, the phone shows the new version the second time the app is opened.
+- `ai.js` calls the Claude API straight from the phone with the user's own key (localStorage `claude-key`). It sends the entry so far plus the new words, and gets the whole entry back. It stops at $1 a month, by its own estimate. Any page on the same github.io address shares that storage, so don't host untrusted code there.
 - iPhone Safari has no built-in barcode reader. `scan.js` matches the stripes against blurred digit shapes, and ZXing (`vendor/`) covers 8-digit codes and odd angles. When both agree the code is accepted at once; otherwise it must be seen twice.
