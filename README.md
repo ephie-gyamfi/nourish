@@ -26,6 +26,7 @@ A private food diary for iPhone. Snap it, say it or scan it, and get calories, p
 |---|---|
 | `foods.js` | Built-in foods, typical values per 100 g |
 | `core.js` | Understanding text, sums, streak, cycle. No screen code |
+| `scan.js` | Reading barcodes from the camera |
 | `db.js` | Storage on the phone |
 | `app.js`, `styles.css`, `index.html` | The screens |
 | `sw.js`, `manifest.json` | Offline use and Home Screen install |

@@ -14,6 +14,7 @@ Make tracking home cooking so easy it actually happens, without the data leaving
 - 24 Dec: targets below 1,500 kcal are refused. Lower than that is a conversation for a GP or dietitian.
 - 24 Dec: the calorie calculator waits until cut sizes are agreed with the PT. Targets are typed in for now.
 - 24 Dec: built-in foods are typical values written for this app; a test checks each one's calories against its protein, carbs, fat and fibre. CoFID can replace them later.
+- 27 Dec: own barcode matcher added, because ZXing alone read nothing once bars were slightly out of focus and sometimes misread text.
 
 ## Design rules
 Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B, accent #C2316B. Plum: background #24122A, ink #FFF2F6, accent #F5A3C0. Encouraging, never scolding: no red warnings about food, no praise for eating less.

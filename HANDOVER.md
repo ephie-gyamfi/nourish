@@ -17,4 +17,4 @@
 - Hub side: `life-hub/services/food_feed.py` reads the file, `life-hub/web/food.js` draws it. Originals are in `life-hub/archive/before-nourish/`.
 - Storage changes: raise the version in `db.js` and add an upgrade step. Never clear stores.
 - After a deploy, the phone shows the new version the second time the app is opened.
-- iPhone Safari has no built-in barcode reader, so ZXing is bundled in `vendor/`.
+- iPhone Safari has no built-in barcode reader. `scan.js` matches the stripes against blurred digit shapes, and ZXing (`vendor/`) covers 8-digit codes and odd angles. When both agree the code is accepted at once; otherwise it must be seen twice.

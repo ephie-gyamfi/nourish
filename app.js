@@ -158,7 +158,7 @@ function vSummary() {
 const sheet = $("#sheet");
 function openSheet(s) { SH = s; drawSheet(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 function closeSheet() { stopCam(); SH = null; if (sheet.open) sheet.close(); render(); }
-sheet.addEventListener("close", () => { stopCam(); SH = null; });
+sheet.addEventListener("close", () => { if (sheet.open) return; stopCam(); SH = null; }); // ignore a late "close" if a new sheet is already up
 const head = (t) => `<div class="row between"><h2>${t}</h2><button class="x" data-do="close" aria-label="Close">✕</button></div>`;
 function drawSheet() { sheet.innerHTML = `<div class="sheet">${{ log: sLog, pot: sPot, portion: sPortion, pick: sPick, label: sLabel, scan: sScan, settings: sSettings, saved: sSaved, period: sPeriod }[SH.kind]()}</div>`; loadPhotos(); }
 const newLog = (x = {}) => ({ kind: "log", items: [], text: "", meal: mealNow(), date: DAY, ...x });
@@ -189,8 +189,8 @@ function sPortion() {
 const macrosFor = (p, g) => { const t = Core.forGrams(p.per, num(g) || 0); return `<p class="big" style="margin-bottom:8px">${n0(t.k)} <span class="sm muted">kcal</span></p>${macros(t)}`; };
 function sPick() { return `${head("Choose a food")}<input id="q" type="search" placeholder="Search" value="${esc(SH.q)}" aria-label="Search foods" autocapitalize="off"><div id="hits" class="col" style="gap:8px">${hits()}</div><button class="btn alt" data-do="label">Add a food from its label</button><button class="btn plain" data-do="back">Back</button>`; }
 const hits = () => { const all = allFoods(), xs = SH.q.trim() ? Core.search(SH.q, all, SH.back.kind === "pot" ? "r" : "c", 20).map((x) => x.f) : all.slice(0, 20); SH.hits = xs; return xs.map((f, i) => `<button class="item" data-hit="${i}"><span class="grow"><strong>${esc(f.n)}</strong><span class="xs muted">${n0(f.k)} kcal · ${n0(f.p)}g protein per 100g${f.est ? " · typical recipe" : ""}</span></span></button>`).join("") || '<p class="muted sm">No match. Add it from its label below.</p>'; };
-function sLabel() { const f = SH.food || {}, v = (k) => (f[k] === undefined ? "" : Math.round(f[k] * 10) / 10); return `${head(SH.title || "Add from a label")}<p class="sm muted">${esc(SH.msg || "Use the 'per 100g' column on the packet.")}</p><form id="label" class="col" style="gap:12px"><label>Name<input name="n" value="${esc(f.n || SH.q || "")}" required maxlength="80"></label><div class="two"><label>Calories (kcal)<input name="k" inputmode="decimal" value="${v("k")}" required></label><label>Protein (g)<input name="p" inputmode="decimal" value="${v("p")}" required></label><label>Carbohydrate (g)<input name="c" inputmode="decimal" value="${v("c")}" required></label><label>Fat (g)<input name="f" inputmode="decimal" value="${v("f")}" required></label><label>Fibre (g)<input name="fb" inputmode="decimal" value="${v("fb")}"></label></div><p class="err" id="label-err" role="alert"></p><button class="btn">Save food</button></form>`; }
-function sScan() { return `${head("Scan a barcode")}<video id="vid" playsinline muted></video><p class="sm muted" id="scan-msg">Hold the barcode steady in the frame.</p><form id="code" class="row"><input name="code" inputmode="numeric" placeholder="Or type the number" aria-label="Barcode number"><button class="btn" style="width:auto">Find</button></form><p class="xs muted">Only the barcode number is sent, to Open Food Facts, to look up the product.</p>`; }
+function sLabel() { const f = SH.food || {}, v = (k) => (f[k] === undefined ? "" : Math.round(f[k] * 10) / 10); return `${head(SH.title || "Add from a label")}${SH.note ? `<div class="note" role="alert"><strong>${esc(SH.note)}</strong><span class="sm">${esc(SH.msg)}</span></div>` : `<p class="sm muted">${esc(SH.msg || "Use the 'per 100g' column on the packet.")}</p>`}<form id="label" class="col" style="gap:12px"><label>Name<input name="n" value="${esc(f.n || SH.q || "")}" required maxlength="80"></label><div class="two"><label>Calories (kcal)<input name="k" inputmode="decimal" value="${v("k")}" required></label><label>Protein (g)<input name="p" inputmode="decimal" value="${v("p")}" required></label><label>Carbohydrate (g)<input name="c" inputmode="decimal" value="${v("c")}" required></label><label>Fat (g)<input name="f" inputmode="decimal" value="${v("f")}" required></label><label>Fibre (g)<input name="fb" inputmode="decimal" value="${v("fb")}"></label></div><p class="err" id="label-err" role="alert"></p><button class="btn">Save food</button></form>`; }
+function sScan() { return `${head("Scan a barcode")}<div class="cam" id="cambox"><video id="vid" playsinline muted autoplay></video><canvas id="still" hidden></canvas><i class="frame"></i></div><p class="scan-msg" id="scan-msg" role="status">Starting the camera…</p><button class="btn alt" data-do="codephoto">Take a photo of the barcode instead</button><form id="code" class="row"><input name="code" inputmode="numeric" placeholder="Or type the number" aria-label="Barcode number"><button class="btn" style="width:auto">Find</button></form><p class="xs muted">Only the barcode number is sent, to Open Food Facts, to look up the product.</p>`; }
 function sSaved() { const s = A.saved.find((x) => x.id === SH.id); return `${head(esc(s.name))}${macros(Core.sum(s.items))}<p class="sm muted">${esc(s.items.map((i) => `${i.n} ${n0(i.g)}g`).join(", "))}</p><button class="btn" data-do="usesaved">Log it</button><button class="btn plain" data-do="delsaved">Remove favourite</button>`; }
 function sPeriod() { return `${head("Log period start")}<label>First day<input id="pdate" type="date" value="${today()}" max="${today()}"></label><p class="err" id="p-err" role="alert"></p><button class="btn" data-do="saveperiod">Save</button>`; }
 function sSettings() { return `${head("Settings")}<form id="settings" class="col" style="gap:12px">${setFields(SET)}<button class="btn">Save</button></form><h3>Backup</h3><p class="sm muted">Your diary lives only on this phone. Save a backup to Files now and then, and before you delete the app or change phones.</p><button class="btn alt" data-do="backup">Save a backup</button><button class="btn plain" data-do="restore">Restore from a backup</button><p class="xs muted">${n0(A.logs.length)} meals logged${SET.backup ? ` · last backup ${nice(SET.backup, { day: "numeric", month: "long" })}` : " · no backup yet"}</p>`; }
@@ -234,6 +234,7 @@ const DO = {
   addphoto: () => { keep(); $("#lib").value = ""; $("#lib").click(); },
   unphoto: () => { keep(); SH.photo = SH.photoSrc = null; drawSheet(); },
   scan: () => { openSheet({ kind: "scan", back: newLog() }); startCam(); },
+  codephoto: () => { stopCam(); $("#codepic").value = ""; $("#codepic").click(); },
   work: () => { keep(); if (!SH.text.trim()) SH.err = "Say or type what you had first."; else addText(); drawSheet(); },
   pickNew: () => { keep(); openSheet({ kind: "pick", back: SH, i: null, q: "" }); $("#q", sheet).focus(); },
   back: () => openSheet(SH.back),
@@ -286,26 +287,102 @@ $("#restore").onchange = guard(async (e) => {
 
 /* ---------- barcode ---------- */
 const loadZX = () => window.ZXing ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/zxing.min.js"; s.onload = ok; s.onerror = () => no(new Error("Scanner couldn't load")); document.head.append(s); });
+const say = (m, cls = "") => { const p = $("#scan-msg"); if (p && p.textContent !== m) p.textContent = m; if (p) p.className = "scan-msg " + cls; };
+const AIM = "Fit the barcode inside the box.";
+const pixels = (src, x, y, w, h, wide) => { const c = pixels.c || (pixels.c = document.createElement("canvas")); c.width = Math.round(wide); c.height = Math.max(1, Math.round((wide * h) / w)); const k = c.getContext("2d", { willReadFrequently: true }); k.drawImage(src, x, y, w, h, 0, 0, c.width, c.height); return [Scan.grey(k.getImageData(0, 0, c.width, c.height).data), c.width, c.height]; };
+
 async function startCam() {
-  const mine = SH;
-  try { await loadZX(); if (SH !== mine) return; const hint = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]], [ZXing.DecodeHintType.TRY_HARDER, true]]);
-    const r = new ZXing.BrowserMultiFormatReader(hint, 250); STREAM = r;
-    await r.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1280 } } }, $("#vid"), (res) => { if (res && SH === mine && !mine.busy) lookup(res.getText()); });
-    if (SH !== mine) r.reset();
-  } catch (e) { if (SH === mine) $("#scan-msg").textContent = "The camera isn't available. Allow it when your phone asks, or type the number below."; }
+  const mine = SH; let stream;
+  try {
+    await loadZX(); if (SH !== mine) return;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    const vid = $("#vid"); if (SH !== mine || !vid) return stream.getTracks().forEach((t) => t.stop());
+    stopCam(); STREAM = stream; vid.srcObject = stream;
+    /* zooming in lets the phone stay far enough back to focus */
+    const track = stream.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
+    if (can.focusMode && can.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+    if (can.zoom && can.zoom.max >= 2) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(() => {});
+    await vid.play(); say(AIM); watch(mine, stream, vid);
+  } catch (e) {
+    if (stream && STREAM !== stream) stream.getTracks().forEach((t) => t.stop());
+    if (SH === mine && !mine.busy) say("The camera isn't available. Allow it when your phone asks, take a photo instead, or type the number.", "warn");
+  }
 }
-function stopCam() { if (STREAM) { try { STREAM.reset(); } catch (_) {} STREAM = null; } }
-const lookup = guard(async (code) => {
-  code = String(code).replace(/\D/g, ""); if (code.length < 8 || code.length > 14) return void ($("#scan-msg").textContent = "Barcodes have 8 to 14 numbers.");
-  const sh = SH; if (sh.busy) return; sh.busy = true; $("#scan-msg").textContent = "Looking it up…";
-  const known = A.foods.find((f) => f.code === code), back = sh.back, done = (x) => { if (SH === sh) { stopCam(); openSheet(x); } };
-  if (known) { back.items.push({ ...mk(known, known.dp || 100), guess: true }); return done(back); }
-  let food = null, msg = "";
-  try { const r = await fetch(`${OFF}${code}.json?fields=product_name,brands,nutriments,serving_quantity`, { credentials: "omit" }); const d = r.ok ? await r.json() : null;
-    if (d && d.product) { const u = d.product.nutriments || {}, v = (k) => num(u[k + "_100g"]), k = v("energy-kcal"); food = { n: [d.product.product_name, String(d.product.brands || "").split(",")[0]].filter(Boolean).join(" · ").slice(0, 80) || undefined, k: k ?? undefined, p: v("proteins") ?? undefined, c: v("carbohydrates") ?? undefined, f: v("fat") ?? undefined, fb: v("fiber") ?? undefined, dp: num(d.product.serving_quantity) || 100 }; msg = "Found it. Open Food Facts is written by volunteers, so check these against the packet."; }
-    else msg = "That one isn't in Open Food Facts. Add it once from the packet and I'll know it next time.";
-  } catch (_) { msg = "I couldn't reach the food database. Add it once from the packet and I'll know it next time."; }
-  done({ kind: "label", back, i: null, food: food || {}, code, msg, title: food ? "Check the label" : "Add from the label" });
+function watch(mine, stream, vid) {
+  const began = Date.now(), recent = []; let turn = 0, last = null;
+  const tick = () => {
+    if (SH !== mine || STREAM !== stream || mine.busy) return;
+    try {
+      const vw = vid.videoWidth, vh = vid.videoHeight;
+      if (vw && vid.readyState >= 2) {
+        /* the part of the picture inside the box on screen (the video is cropped to 4:3, the box is 88% by 56% of that) */
+        const sw = Math.min(vw, (vh * 4) / 3), sh = (sw * 3) / 4, w = sw * 0.92, h = sh * 0.6, x = (vw - w) / 2, y = (vh - h) / 2;
+        let hit = null; turn++;
+        const g = pixels(vid, x, y, w, h, Math.min(1000, w)); hit = Scan.read(...g);
+        if (!hit && turn % 3 === 0) { const all = pixels(vid, (vw - sw) / 2, (vh - sh) / 2, sw, sh, Math.min(1000, sw)), t = Scan.decode(Scan.turn(...all), all[2], all[1]); if (t) hit = { code: t, sure: 0.5 }; }
+        /* believed straight away if both readers agree, otherwise it has to come out the same twice */
+        if (hit && hit.sure < 1 && hit.code !== last) { last = hit.code; hit = null; }
+        if (hit) return caught(mine, vid, hit.code);
+        recent.push(Scan.look(...g).state); if (recent.length > 8) recent.shift();
+        const n = (k) => recent.filter((r) => r === k).length, secs = (Date.now() - began) / 1000;
+        if (recent.length === 8 && turn % 4 === 0) {
+          if (n("blurry") >= 5) say(secs > 8 ? "Still blurry. Try more light, or take a photo instead." : "It's blurry. Move the phone back a little.", "warn");
+          else if (n("none") >= 6) say(secs > 12 ? "I can't see a barcode. Fit it inside the box, or take a photo instead." : AIM, secs > 12 ? "warn" : "");
+          else say(secs > 10 ? "I can see it but can't read it. Flatten the packet, avoid glare, or take a photo instead." : "Nearly. Fill the box with the barcode.");
+        }
+      }
+    } catch (e) { console.error(e); }
+    setTimeout(tick, 50);
+  };
+  tick();
+}
+/* got it: freeze the picture, let go of the camera, and look it up. No need to hold still any more. */
+function caught(mine, vid, code) {
+  const c = $("#still"); if (c) { c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0); c.hidden = false; $("#cambox").classList.add("got"); }
+  stopCam(); lookup(code, true);
+}
+function stopCam() { if (STREAM) { STREAM.getTracks().forEach((t) => t.stop()); STREAM = null; } }
+
+/* a normal photo focuses better than live video, so it's the fallback */
+const picture = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error("Couldn't open that photo")); }; im.src = u; });
+function readPhoto(im) {
+  const W = im.naturalWidth, H = im.naturalHeight;
+  for (const f of [1, 0.6, 0.35]) for (const oy of f === 1 ? [0.5] : [0.5, 0.25, 0.75]) {
+    const w = W * f, h = Math.min(H, w * 0.75) * (f === 1 ? H / Math.min(H, W * 0.75) : 1), y = Math.max(0, Math.min(H - h, H * oy - h / 2)), g = pixels(im, (W - w) / 2, y, w, h, Math.min(1400, w));
+    const hit = Scan.read(...g) || Scan.read(Scan.turn(...g), g[2], g[1]); if (hit) return hit.code;
+  }
+  return null;
+}
+$("#codepic").onchange = guard(async (e) => {
+  const f = e.target.files[0], mine = SH; if (!f || !mine || mine.kind !== "scan") return; say("Reading your photo…");
+  await loadZX(); const im = await picture(f); await new Promise((r) => setTimeout(r, 30)); if (SH !== mine) return;
+  const code = readPhoto(im); if (code) return lookup(code, true);
+  await startCam(); if (SH === mine) toast("Couldn't read that photo. Get the whole barcode in, sharp and flat.");
+});
+$("#codepic").addEventListener("cancel", () => { if (SH && SH.kind === "scan" && !STREAM) startCam(); });
+
+const lookup = guard(async (code, scanned) => {
+  code = String(code).replace(/\D/g, ""); if (code.length < 8 || code.length > 14) return say("Barcodes have 8 to 14 numbers.", "warn");
+  if (code.length !== 8 && !Scan.validCode(code)) return say("That number doesn't look right. Check each digit.", "warn");
+  const sh = SH; if (sh.busy) return; sh.busy = true; stopCam(); say(scanned ? "Got it. You can put the phone down while I look it up…" : "Looking it up…", "good");
+  const known = A.foods.find((f) => f.code === code), back = sh.back, done = (x) => { if (SH === sh) openSheet(x); };
+  if (known) { back.items.push({ ...mk(known, known.dp || 100), guess: true }); toast(`${known.n} added`); return done(back); }
+  let food = null, title = "Add it yourself", note = "", msg = `Barcode ${code}. Copy the 'per 100g' numbers from the packet once, and I'll know it next time.`;
+  const stop = new AbortController(), slow = setTimeout(() => stop.abort(), 9000);
+  try {
+    const r = await fetch(`${OFF}${code}.json?fields=product_name,brands,nutriments,serving_quantity`, { credentials: "omit", signal: stop.signal });
+    if (!r.ok && r.status !== 404) throw new Error("busy");
+    const d = r.ok ? await r.json() : null, x = d && d.status !== 0 && d.product;
+    if (!x) note = "Sorry, we couldn't find this one.";
+    else {
+      const u = x.nutriments || {}, v = (k) => num(u[k + "_100g"]) ?? undefined;
+      food = { n: [x.product_name, String(x.brands || "").split(",")[0]].filter(Boolean).join(" · ").slice(0, 80) || undefined, k: v("energy-kcal"), p: v("proteins"), c: v("carbohydrates"), f: v("fat"), fb: v("fiber"), dp: num(x.serving_quantity) || 100 };
+      if ([food.k, food.p, food.c, food.f].some((y) => y === undefined)) note = food.n ? "Found it, but some numbers are missing." : "Sorry, we couldn't find the details for this one.";
+      else { title = "Check the label"; msg = "Found it. Open Food Facts is written by volunteers, so check these against the packet."; }
+    }
+  } catch (_) { note = navigator.onLine === false ? "You're offline, so I can't look it up." : "The food database didn't answer."; }
+  finally { clearTimeout(slow); }
+  done({ kind: "label", back, i: null, food: food || {}, code, note, msg, title });
 });
 
 /* ---------- events ---------- */
@@ -346,7 +423,7 @@ document.addEventListener("submit", guard(async (e) => {
   }
 }));
 /* a new day started while the app was open */
-document.addEventListener("visibilitychange", () => { if (document.hidden || sheet.open || !SET) return; const t = today(); if (t !== LASTDAY) { if (DAY === LASTDAY) DAY = t; LASTDAY = t; } render(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && SH && SH.kind === "scan" && !SH.busy && STREAM && STREAM.getVideoTracks()[0].readyState === "ended") { stopCam(); startCam(); } if (document.hidden || sheet.open || !SET) return; const t = today(); if (t !== LASTDAY) { if (DAY === LASTDAY) DAY = t; LASTDAY = t; } render(); });
 
 (async () => {
   try { await DB.open(); SET = (await DB.get("settings", "main")) || null; await reload(); render(); } catch (e) { console.error(e); $("#view").innerHTML = '<div class="card"><h2>Nourish can\'t open its storage</h2><p>Private browsing blocks it. Open the app from your Home Screen, or in a normal Safari tab.</p></div>'; }

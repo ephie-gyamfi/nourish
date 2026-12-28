@@ -6,8 +6,8 @@
 - [x] Pots, favourites, streak, drinks
 - [x] Cycle-matched targets, patterns by phase, week and month summary
 - [x] Send to Life Hub, and the hub's Food and How it all connects panels
-- [ ] Published on GitHub Pages and installed on the iPhone
-- [ ] Check on the real iPhone: camera, barcode scan, share to Files, dictation
+- [x] Published on GitHub Pages and installed on the iPhone
+- [ ] Check on the real iPhone: camera, the new barcode scanner (27 Dec), share to Files, dictation
 
 ## Version 1.5
 - [ ] Calorie calculator (agree cut sizes and safe floor with the PT first)
