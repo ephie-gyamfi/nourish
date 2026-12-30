@@ -28,6 +28,13 @@ function theme() {
 function flip() { const { t, auto } = theme(); try { localStorage.setItem("theme", JSON.stringify({ day: today(), auto, t: t === "plum" ? "blush" : "plum" })); } catch (_) {} render(); }
 
 /* ---------- reading the data ---------- */
+const fibreGoal = () => SET.fibre || 25;
+/* what was already on track the last time each day was shown, so only new wins are animated */
+const SEEN = {};
+const mealsOn = (d) => MEALS.filter((m) => A.logs.some((l) => l.date === d && l.meal === m));
+const levelOf = (d) => Core.dayLevel(mealsOn(d));
+const LEVELS = ["Nothing logged", "One thing", "Meal + snack or drink", "Two meals", "Three meals"];
+const said = (d) => { const m = mealsOn(d); return m.length ? `, logged ${m.join(", ").toLowerCase()}` : ", nothing logged"; };
 const itemSum = (l) => Core.sum(l.items);
 const dayLogs = (d) => A.logs.filter((l) => l.date === d).sort((a, b) => a.at - b.at);
 const dayTotal = (d) => Core.sum(dayLogs(d).map(itemSum));
@@ -59,12 +66,17 @@ function render() {
   loadPhotos();
 }
 async function loadPhotos() { for (const im of document.querySelectorAll("img[data-photo]")) { const p = await DB.get("photos", im.dataset.photo); if (p) im.src = p.src; else im.remove(); } }
-const macros = (t) => `<div class="four"><div><span>Protein</span><strong>${n0(t.p)}g</strong></div><div><span>Carbs</span><strong>${n0(t.c)}g</strong></div><div><span>Fat</span><strong>${n0(t.f)}g</strong></div><div><span>Fibre</span><strong>${n0(t.fb)}g</strong></div></div>`;
+const macros = (t, hit = {}, fresh = {}) => `<div class="four">${[["p", "Protein"], ["c", "Carbs"], ["f", "Fat"], ["fb", "Fibre"]].map(([k, name], i) => `<div class="${hit[k] ? "hit" : ""} ${fresh[k] ? "fresh" : ""}" style="--i:${i}"><span>${name}</span><strong>${n0(t[k])}g${hit[k] ? ' <b class="tick" role="img" aria-label="on track">✓</b>' : ""}</strong></div>`).join("")}</div>`;
 
+const hint = (k, i, s) => { const r = Core.ranges(s.deficit, {})[k]; return r ? `about ${r[i]}` : "worked out"; };
 function setFields(s) {
   const c = s.cycle || {};
   return `<div class="two"><label>Deficit days (kcal)<input name="deficit" inputmode="numeric" value="${s.deficit || ""}" placeholder="e.g. 2000"></label><label>Maintenance (kcal)<input name="maintenance" inputmode="numeric" value="${s.maintenance || ""}" placeholder="e.g. 2400"></label>
   <label>Protein, from (g)<input name="pmin" inputmode="numeric" value="${s.pmin || ""}" placeholder="e.g. 80"></label><label>Protein, to (g)<input name="pmax" inputmode="numeric" value="${s.pmax || ""}" placeholder="e.g. 110"></label></div>
+  <label>Fibre goal (g)<input name="fibre" inputmode="numeric" value="${s.fibre || 25}"></label>
+  <div class="two"><label>Carbs, from (g)<input name="carbmin" inputmode="numeric" value="${(s.carbs || [])[0] || ""}" placeholder="${hint("c", 0, s)}"></label><label>Carbs, to (g)<input name="carbmax" inputmode="numeric" value="${(s.carbs || [])[1] || ""}" placeholder="${hint("c", 1, s)}"></label>
+  <label>Fat, from (g)<input name="fatmin" inputmode="numeric" value="${(s.fat || [])[0] || ""}" placeholder="${hint("f", 0, s)}"></label><label>Fat, to (g)<input name="fatmax" inputmode="numeric" value="${(s.fat || [])[1] || ""}" placeholder="${hint("f", 1, s)}"></label></div>
+  <span class="xs muted">Leave carbs and fat empty and I'll work them out from each day's calorie target.</span>
   <label class="switch">Match my target to my cycle<input type="checkbox" name="cycleOn" ${s.cycleOn ? "checked" : ""}></label>
   <div class="two"><label>Shortest cycle (days)<input name="cmin" inputmode="numeric" value="${c.min || ""}" placeholder="e.g. 26"></label><label>Longest cycle (days)<input name="cmax" inputmode="numeric" value="${c.max || ""}" placeholder="e.g. 30"></label></div>
   ${(c.history || []).length ? "" : `<label>First day of my last period<input name="last" type="date" max="${today()}"></label>`}
@@ -77,6 +89,12 @@ function readFields(root, old) {
   if (!s.deficit !== !s.maintenance) throw new Error("Add both calorie numbers, or leave both empty.");
   if (s.deficit > s.maintenance) throw new Error("Maintenance should be higher than deficit.");
   s.pmin = need("pmin", 20, 300, "Protein"); s.pmax = need("pmax", 20, 300, "Protein"); if (s.pmin && s.pmax && s.pmin > s.pmax) throw new Error("Protein 'from' should be lower than 'to'.");
+  s.fibre = need("fibre", 5, 80, "Fibre") || 25;
+  for (const [k, what] of [["carb", "Carbs"], ["fat", "Fat"]]) {
+    const a = need(k + "min", 10, 700, what), b = need(k + "max", 10, 700, what), key = k === "carb" ? "carbs" : "fat";
+    if (!a !== !b) throw new Error(`Add both ${what.toLowerCase()} numbers, or leave both empty.`); if (a > b) throw new Error(`${what} 'from' should be lower than 'to'.`);
+    if (a) s[key] = [a, b]; else delete s[key];
+  }
   s.cycleOn = $("[name=cycleOn]", root).checked;
   const lo = need("cmin", 18, 60, "Cycle length"), hi = need("cmax", 18, 60, "Cycle length"); if (lo && hi && lo > hi) throw new Error("Shortest cycle should be lower than longest.");
   s.cycle = { ...(s.cycle || {}), history: (s.cycle || {}).history || [], min: lo || hi || 28, max: hi || lo || 28 };
@@ -90,17 +108,18 @@ const welcome = () => `<div class="col" style="gap:8px;padding-top:12px"><h1>Hey
 function vToday() {
   const t = today(), logs = dayLogs(DAY), tot = dayTotal(DAY), target = Core.targetOn(DAY, SET), days = loggedDays(), st = Core.streak(days, t);
   const strip = Array.from({ length: 7 }, (_, i) => Core.addDays(DAY > Core.addDays(t, -7) ? t : DAY, i - 6));
-  const cy = SET.cycleOn ? Core.cycleOn(DAY, SET.cycle) : null;
+  const cy = SET.cycleOn ? Core.cycleOn(DAY, SET.cycle) : null, g = Core.goals(tot, target, SET), met = g.all, was = SEEN[DAY], fresh = was ? Object.fromEntries(Object.keys(g).map((k) => [k, g[k] && !was[k]])) : {}, pct = target ? Math.min(100, (tot.k / target) * 100) : 0, pLeft = SET.pmin ? SET.pmin - Math.round(tot.p) : 0, fLeft = fibreGoal() - Math.round(tot.fb);
+  SEEN[DAY] = { ...g, pct };
   const left = target ? target - tot.k : 0;
   const hello = DAY !== t ? `<h1>${nice(DAY, { weekday: "long" })}<br><em>${logs.length ? "looking back." : "nothing logged."}</em></h1>` : `<h1>Hey gorgeous,<br><em>${logs.length ? "look at you go." : "what's first?"}</em></h1>`;
   const top = topSaved();
   return `<div class="row between" style="align-items:flex-start"><div class="col"><span class="sm muted">${nice(DAY)}</span>${hello}</div><div class="row"><button class="round" data-do="flip" aria-label="Switch between day and evening look">${ic(document.documentElement.dataset.theme === "plum" ? I.sun : I.moon, 20)}</button><button class="round" data-do="settings" aria-label="Settings">${ic(I.cog, 20)}</button></div></div>
   <section class="card" style="padding:16px 18px"><div class="row between base"><h3>${st ? `${st}-day streak` : "Start a streak"}</h3><span class="xs muted">Consistency over perfection</span></div>
-  <div class="week">${strip.map((d) => `<button class="${days.includes(d) ? "on" : ""} ${d === DAY ? "sel" : ""}" data-day="${d}" aria-label="${nice(d)}${days.includes(d) ? ", logged" : ""}"><i></i>${nice(d, { weekday: "narrow" })}</button>`).join("")}</div>
+  <div class="week">${strip.map((d) => `<button class="l${levelOf(d)} ${d === DAY ? "sel" : ""}" data-day="${d}" aria-label="${nice(d)}${said(d)}"><i></i>${nice(d, { weekday: "narrow" })}</button>`).join("")}</div>
   <div class="row between"><button class="btn plain" style="width:auto;padding:0" data-day="${Core.addDays(DAY, -1)}">← Day before</button>${DAY !== t ? `<button class="btn plain" style="width:auto;padding:0" data-day="${t}">Back to today</button>` : ""}</div></section>
-  <section class="card"><div class="row between base"><span class="sm muted" style="font-weight:600">${DAY === t ? "Logged today" : "Logged"}</span><span class="big">${n0(tot.k)} <span class="sm muted" style="font-family:'DM Sans'">${target ? `of ${n0(target)} ` : ""}kcal</span></span></div>
-  ${target ? `<div class="bar"><b style="width:${Math.min(100, (tot.k / target) * 100)}%"></b></div>` : ""}${macros(tot)}
-  <span class="sm muted">${[target ? (left > 0 ? `About ${n0(left)} kcal to go` : "You've reached today's target. If you're hungry, eat.") : "", SET.pmin && tot.p < SET.pmin ? `${n0(SET.pmin - tot.p)}g protein to go` : SET.pmin ? "Protein done ✓" : ""].filter(Boolean).join(" · ")}</span></section>
+  <section class="card ${met ? "met" : ""} ${fresh.all ? "fresh" : ""}" id="logged">${fresh.all ? `<span class="sparks" aria-hidden="true">${"<i></i>".repeat(9)}</span>` : ""}<div class="row between base"><span class="sm muted" style="font-weight:600">${DAY === t ? "Logged today" : "Logged"}</span><span class="big">${n0(tot.k)} <span class="sm muted" style="font-family:'DM Sans'">${target ? `of ${n0(target)} ` : ""}kcal</span></span></div>
+  ${target ? `<div class="bar"><b style="width:${pct}%;--from:${was ? was.pct : pct}%"></b></div>` : ""}${macros(tot, g, fresh)}
+  <span class="sm muted">${[target ? (left > 0 ? `About ${n0(left)} kcal to go` : "You've reached today's target. If you're hungry, eat.") : "", met ? "Protein, fibre and calories all on track\u00a0✓" : pLeft > 0 ? `${n0(pLeft)}g protein to go` : SET.pmin ? "Protein done ✓" : "", met ? "" : fLeft > 0 ? `${n0(fLeft)}g fibre to go` : "Fibre done ✓"].filter(Boolean).join(" · ")}</span></section>
   <div class="three"><button class="act main" data-do="snap">${ic(I.cam)}Snap</button><button class="act" data-do="say">${ic(I.mic)}Say it</button><button class="act" data-do="scan">${ic(I.scan)}Scan</button></div>
   ${top.length ? `<div class="chips" aria-label="One-tap favourites">${top.map((s) => `<button class="chip" data-quick="${s.id}">+ ${esc(s.name)}</button>`).join("")}</div>` : ""}
   ${cy ? `<div class="note"><strong class="sm">Day ${cy.day} · ${cy.phase === "Period due" ? "period due" : cy.phase.toLowerCase()}</strong><span class="sm">${phaseTip(cy.phase)}</span></div>` : ""}
@@ -138,15 +157,23 @@ function vCycle() {
   ${SET.cycle.history.length ? `<details class="card"><summary style="font-weight:600;min-height:28px">Period starts logged</summary>${[...SET.cycle.history].sort().reverse().map((d) => `<div class="row between"><span>${nice(d, { day: "numeric", month: "long", year: "numeric" })}</span><button class="btn plain" style="width:auto" data-unperiod="${d}">Remove</button></div>`).join("")}</details>` : ""}`;
 }
 
+/* the month as a picture: the deeper the pink, the more of that day was logged */
+function monthPicture(from, end) {
+  const ds = Array.from({ length: Core.daysBetween(from, end) + 1 }, (_, i) => Core.addDays(from, i)), gap = (new Date(from + "T12:00").getDay() + 6) % 7, lv = ds.map(levelOf), n = (f) => lv.filter(f).length, full = n((x) => x === 4), part = n((x) => x > 0 && x < 4);
+  return `<section class="card" id="month"><div class="row between base"><h2>Your month in pink</h2><span class="xs muted">Tap a day to see it</span></div>
+  <div class="month"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>${ds.map((d, i) => `<button class="l${lv[i]}" data-goto="${d}" ${i ? "" : `style="grid-column-start:${gap + 1}"`} aria-label="${nice(d)}${said(d)}">${+d.slice(8)}</button>`).join("")}</div>
+  <p class="sm">${full} full day${full === 1 ? "" : "s"} · ${part} partly logged · ${n((x) => !x)} not logged</p>
+  <div class="key">${[1, 2, 3, 4].map((l) => `<span><i class="l${l}"></i>${LEVELS[l]}</span>`).join("")}</div></section>`;
+}
 function vSummary() {
   const span = RANGE === "week" ? 7 : 30, end = today(), from = Core.addDays(end, 1 - span);
   const days = loggedDays().filter((d) => d >= from && d <= end), tots = days.map(dayTotal), N = days.length || 1, av = Core.sum(tots); Core.KEYS.forEach((k) => { av[k] /= N; });
   const logs = A.logs.filter((l) => l.date >= from && l.date <= end), fav = {}; logs.forEach((l) => { const t = title(l); fav[t] = (fav[t] || 0) + 1; });
   const favs = Object.entries(fav).filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const e = [av.p * 4, av.c * 4, av.f * 9], fibre = tots.filter((t) => t.fb >= 25).length, prot = SET.pmin ? tots.filter((t) => t.p >= SET.pmin).length : 0;
+  const e = [av.p * 4, av.c * 4, av.f * 9], fibre = tots.filter((t) => Math.round(t.fb) >= fibreGoal()).length, prot = SET.pmin ? tots.filter((t) => t.p >= SET.pmin).length : 0;
   const good = [], more = [];
   if (days.length >= 2) {
-    if (fibre >= N / 2) good.push(`Fibre reached 25g on ${fibre} of ${N} days.`); else more.push("Fibre: beans, lentils, veg or berries all help.");
+    if (fibre >= N / 2) good.push(`Fibre reached ${fibreGoal()}g on ${fibre} of ${N} days.`); else more.push("Fibre: beans, lentils, veg or berries all help.");
     if (SET.pmin) { if (prot >= N / 2) good.push(`Protein on track on ${prot} of ${N} days.`); else more.push("Protein: try eggs, Greek yoghurt or an extra bit of chicken earlier in the day."); }
     if (!good.length) good.push(`You logged ${days.length} days. That's the habit building.`);
     if (!more.length) more.push("More of the same. Try one new veg this week.");
@@ -154,6 +181,7 @@ function vSummary() {
   const s = (d) => nice(d, { day: "numeric", month: "short" }), dot = (c) => `<i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${c};margin-right:5px"></i>`;
   return `<div class="seg"><button data-range="week" aria-pressed="${RANGE === "week"}">Week</button><button data-range="month" aria-pressed="${RANGE === "month"}">Month</button></div>
   <div class="col"><span class="sm muted">${s(from)} – ${s(end)}</span><h1>${days.length ? `You showed up<br><em>${days.length} of ${span} days.</em>` : `Nothing here yet,<br><em>and that's fine.</em>`}</h1></div>
+  ${RANGE === "month" && days.length ? monthPicture(from, end) : ""}
   ${days.length ? `<section class="card"><div class="row between base"><span class="sm muted" style="font-weight:600">Average on logged days</span><span class="big">${n0(av.k)} <span class="sm muted" style="font-family:'DM Sans'">kcal</span></span></div>
   <div class="split"><span style="flex:${e[0] || 1};background:var(--accent)"></span><span style="flex:${e[1] || 1};background:var(--mid)"></span><span style="flex:${e[2] || 1};background:var(--deep)"></span></div>
   <div class="four"><div><span>${dot("var(--accent)")}Protein</span><strong>${n0(av.p)}g</strong></div><div><span>${dot("var(--mid)")}Carbs</span><strong>${n0(av.c)}g</strong></div><div><span>${dot("var(--deep)")}Fat</span><strong>${n0(av.f)}g</strong></div><div><span>Fibre</span><strong>${n0(av.fb)}g</strong></div></div></section>` : ""}
@@ -165,12 +193,95 @@ function vSummary() {
 
 /* ---------- the sheet ---------- */
 const sheet = $("#sheet");
-function openSheet(s) { SH = s; drawSheet(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
-function closeSheet() { stopCam(); SH = null; if (sheet.open) sheet.close(); render(); }
-sheet.addEventListener("close", () => { if (sheet.open) return; stopCam(); SH = null; }); // ignore a late "close" if a new sheet is already up
-const head = (t) => `<div class="row between"><h2>${t}</h2><button class="x" data-do="close" aria-label="Close">✕</button></div>`;
-function drawSheet() { sheet.innerHTML = `<div class="sheet">${{ log: sLog, pot: sPot, portion: sPortion, pick: sPick, label: sLabel, scan: sScan, settings: sSettings, saved: sSaved, period: sPeriod, pt: sPt }[SH.kind]()}</div>`; loadPhotos(); }
-const newLog = (x = {}) => ({ kind: "log", items: [], text: "", meal: mealNow(), date: DAY, ...x });
+function openSheet(s) { if (isEntry(s) && s.was === undefined) s.was = snap(s); SH = s; drawSheet(); if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
+function closeSheet() { stopCam(); SH = null; saveDraft(); if (sheet.open) sheet.close(); render(); }
+sheet.addEventListener("cancel", (e) => { if (e.target !== sheet) return; e.preventDefault(); leave(); });
+sheet.addEventListener("close", () => { if (sheet.open) return; if (SH && dirty(root())) { sheet.showModal(); return leave(); } stopCam(); SH = null; }); // ignore a late "close" if a new sheet is already up
+
+/* ---------- never losing what she's in the middle of ---------- */
+const isEntry = (s) => s.kind === "log" || s.kind === "pot";
+const snap = (s) => JSON.stringify([(s.text || "").trim(), s.title || "", s.items.map((i) => [i.n || i.label, i.g]), String(s.cooked ?? ""), String(s.serves ?? ""), !!s.photoSrc, s.photo || "", s.id ? s.meal : ""]);
+const BLANK = snap({ items: [] });
+const dirty = (s) => !!s && isEntry(s) && snap(s) !== s.was;
+const root = () => { let s = SH; while (s && s.back) s = s.back; return s; };
+const sure = async (title, text, yes) => { const r = await pop({ title, text, options: ["Keep going"], main: true, acts: [["go", yes]] }); return !!r && r.act === "go"; };
+/* the ✕: from inside "Search foods" and the like it goes back to the meal or recipe; from there it asks before throwing work away */
+const leave = guard(async () => {
+  if (!SH || asker.open) return; keep(); const sh = SH, b = sh.back;
+  if (sh.typed && !(await sure("Discard this food?", "You haven't saved the numbers from its label yet.", "Discard it"))) return;
+  if (b && isEntry(b) && (dirty(b) || b.items.length || b.text)) { stopCam(); return openSheet(b); }
+  const pot = sh.kind === "pot", old = sh.id || sh.edit;
+  if (dirty(sh) && !(await sure(old ? "Discard your changes?" : `Discard this ${pot ? "recipe" : "meal"}?`, old ? "They haven't been saved yet." : `${sh.title ? `${sh.title} hasn't` : "It hasn't"} been saved yet. If you discard it, you'll have to start again.`, old ? "Discard changes" : "Discard it"))) return;
+  if (SH === sh) closeSheet();
+});
+/* a copy of the unfinished meal or recipe is kept on the phone, in case the app is closed part-way */
+let draftT;
+async function saveDraft() { clearTimeout(draftT); if (!SET) return; try { const s = root(); if (dirty(s)) { const { wait, err, ...x } = s; await DB.put("settings", { id: "draft", sheet: x }); } else await DB.del("settings", "draft"); } catch (e) { console.error(e); } }
+const draftSoon = () => { clearTimeout(draftT); draftT = setTimeout(saveDraft, 400); };
+async function resume() {
+  const d = await DB.get("settings", "draft"), s = d && d.sheet; if (!s || !Array.isArray(s.items)) return;
+  if ((s.id && !A.logs.some((l) => l.id === s.id)) || (s.edit && !A.pots.some((p) => p.id === s.edit))) return DB.del("settings", "draft");
+  openSheet({ ...s, reply: `Here's where you left off${s.kind === "log" && s.date !== today() ? `. This one is for ${nice(s.date)}` : ""}.` });
+}
+
+/* ---------- a small pop-up with choices ---------- */
+const asker = $("#ask");
+/* gives back { i } for a choice, { text } for something typed, { act } for a plain button, or null if it was closed */
+function pop({ title, text, options = [], main, acts = [], input, numeric, remember }) {
+  return new Promise((ok) => {
+    let out = null; const done = (x) => { const r = $("#ask-keep", asker); out = x && r ? { ...x, keep: r.checked } : x; asker.close(); };
+    asker.innerHTML = `<div class="sheet"><h2 id="ask-title">${esc(title)}</h2><p>${esc(text)}</p>${options.map((o, i) => `<button class="btn ${main ? "" : "alt"}" data-ans="${i}">${esc(o)}</button>`).join("")}${input ? `<form class="row"><input id="ask-in" ${numeric ? 'inputmode="decimal"' : 'autocapitalize="off"'} placeholder="${esc(input)}" aria-label="${esc(input)}"><button class="btn" style="width:auto">Use</button></form>` : ""}${remember ? '<label class="switch">Remember this for next time<input type="checkbox" id="ask-keep" checked></label>' : ""}${acts.map(([a, t]) => `<button class="btn plain" data-act="${a}">${esc(t)}</button>`).join("")}</div>`;
+    asker.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.ans) done({ i: +b.dataset.ans }); else if (b.dataset.act) done({ act: b.dataset.act }); };
+    asker.onsubmit = (e) => { e.preventDefault(); const v = $("#ask-in").value.trim(); if (v) done({ text: v }); };
+    asker.onclose = () => ok(out);
+    asker.showModal();
+  });
+}
+
+/* ---------- "just to clarify" ---------- */
+const learned = () => SET.words || [];
+async function learn(w) { SET.words = [...learned().filter((x) => x.kind !== w.kind || x.key !== w.key), w].slice(-200); await saveSet(); }
+const learnFood = (ask, food, pot) => food.pot ? null : learn({ kind: "food", key: Core.foodKey(ask.label, pot), label: ask.label, n: food.n });
+/* swap in the food she meant, with the amount she said; an unclear amount is asked about next */
+function settle(sh, i, food) {
+  const it = sh.items[i], a = it.ask, w = a.how ? Core.weight(food, a.how) : { grams: it.g, guess: !!it.guess }, known = a.amount && a.how && learned().find((x) => x.kind === "amount" && x.key === Core.amountKey(a.how.word, food));
+  sh.items[i] = { ...add(food, Math.round((known ? known.g * a.how.qty : w.grams) * 10) / 10, known ? false : w.guess), ...(a.amount && !known ? { ask: { ...a, food: false, label: a.how ? `${a.how.qty === 1 ? "a" : a.how.qty} ${a.how.word}${a.how.qty > 1 ? "s" : ""} of ${food.n}` : a.label } } : {}) };
+}
+async function clarify(sh) {
+  const pot = sh.kind === "pot"; let i;
+  while (SH === sh && (i = sh.items.findIndex((x) => x.ask)) >= 0) {
+    const it = sh.items[i], ask = it.ask, foods = allFoods(pot);
+    if (ask.food) {
+      const near = ask.options && ask.options.length ? ask.options.map((o) => o.text) : Core.suggest(ask.tried || ask.label, foods, pot ? "r" : "c").map((f) => f.n), opts = [...new Set([...(it.n && !ask.tried ? [it.n] : []), ...near])].slice(0, 4);
+      const r = await pop({ title: "Just to clarify", text: ask.tried && !opts.length ? `I don't know “${ask.tried}” either. Try another name, or add it from its packet.` : opts.length ? `When you say “${ask.label}”, do you mean…` : `I don't know “${ask.label}”. What is it?`, options: opts, input: opts.length ? "Something else" : "Another name for it", remember: true, acts: [["label", "Add it from its packet"], ["remove", "Leave it out"], ["skip", "Decide later"]] });
+      if (SH !== sh) return;
+      if (!r || r.act === "skip") { if (it.n && ask.amount) ask.food = false; else { if (!it.n) it.later = ask; delete it.ask; } }
+      else if (r.act === "remove") sh.items.splice(i, 1);
+      else if (r.act === "label") return openSheet({ kind: "label", back: sh, i, q: ask.tried || ask.label, keep: r.keep });
+      else {
+        const text = r.text || opts[r.i], low = text.toLowerCase(), hit = Core.search(text, foods, pot ? "r" : "c", 1)[0], food = foods.find((f) => f.n.toLowerCase() === low) || (r.text && hit && hit.s >= 0.95 ? hit.f : null);
+        if (food) { settle(sh, i, food); if (r.keep) await learnFood(ask, food, pot); }
+        else if (r.i !== undefined && it.n === text) { if (ask.amount) ask.food = false; else delete it.ask; }
+        else if (AI.on()) { delete it.ask; if (r.keep) await learn({ kind: "food", key: Core.foodKey(ask.label, pot), label: ask.label, n: text }); sh.text = `By "${ask.label}" I meant ${text}.`; await addText(); if (SH !== sh) return; if (sh.err) { drawSheet(); return; } }
+        else { ask.tried = text; delete ask.options; }
+      }
+    } else {
+      const food = foods.find((f) => f.n === it.n), m = ask.how || Core.measure(ask.label.toLowerCase(), foods), opts = ask.options && ask.options.length ? ask.options : Core.amounts(m && m.word ? m : { word: "", qty: 1 }, food);
+      const r = await pop({ title: "Just to clarify", text: `${ask.bad ? "I need that as a number of grams. " : ""}How much is “${ask.label}”?`, options: opts.map((o) => `${o.text}, about ${o.grams}g`), input: "Or type the grams", numeric: true, remember: true, acts: [["skip", `Not sure, go with ${Math.round(it.g * 10) / 10}g`]] });
+      if (SH !== sh) return;
+      if (!r || r.act) delete it.ask;
+      else {
+        const g = r.text ? num(r.text) : opts[r.i].grams; if (!(g > 0 && g <= 20000)) { ask.bad = true; continue; }
+        Object.assign(it, rescale(it, g), { guess: false }); delete it.ask;
+        if (r.keep) { const one = m && m.word && it.n; await learn({ kind: "amount", key: one ? Core.amountKey(m.word, it) : ask.label.toLowerCase(), label: one ? `a ${m.word} of ${it.n}` : ask.label, g: Math.round((one ? g / m.qty : g) * 100) / 100 }); }
+      }
+    }
+    drawSheet();
+  }
+}
+const head = (t) => `<div class="row between"><h2>${t}</h2><button class="x" data-do="close" aria-label="${SH.back && isEntry(SH.back) ? "Back" : "Close"}">✕</button></div>`;
+function drawSheet() { sheet.innerHTML = `<div class="sheet">${{ log: sLog, pot: sPot, portion: sPortion, pick: sPick, label: sLabel, scan: sScan, settings: sSettings, saved: sSaved, period: sPeriod, pt: sPt }[SH.kind]()}</div>`; loadPhotos(); draftSoon(); }
+const newLog = (x = {}) => ({ kind: "log", items: [], text: "", meal: mealNow(), date: DAY, was: BLANK, ...x });
 
 const PARTS = [[0.5, "½"], [1, "1"], [1.5, "1½"], [2, "2"]];
 const onePart = (p) => p.cooked / p.serves;
@@ -242,8 +353,8 @@ function ptMessage(range) {
 }
 function sPt() { const x = ptMessage(SH.range); return `${head("Copy for my PT")}<div class="seg"><button data-pt="week" aria-pressed="${SH.range === "week"}">Last 7 days</button><button data-pt="today" aria-pressed="${SH.range === "today"}">Just today</button></div>${x ? `<label>Change anything you like first<textarea id="pttext" rows="16">${esc(x)}</textarea></label><button class="btn" data-do="copypt">Copy</button><span class="xs muted">Your cycle, photos and period dates are never included. In WhatsApp, the stars turn into bold.</span>` : `<p class="muted">${SH.range === "today" ? "Nothing logged today yet." : "There's no full day logged yet. Today isn't counted until it's finished."}</p>`}`; }
 function sPeriod() { return `${head("Log period start")}<label>First day<input id="pdate" type="date" value="${today()}" max="${today()}"></label><p class="err" id="p-err" role="alert"></p><button class="btn" data-do="saveperiod">Save</button>`; }
-const smartBox = () => { const u = AI.usage(); return AI.on() ? `<p class="sm">On. You can talk to Nourish the way you'd talk to a person.</p><p class="sm muted">This month: ${n0(u.calls)} request${u.calls === 1 ? "" : "s"}, ${u.usd < 0.01 ? "less than 1 cent" : `about $${u.usd.toFixed(2)}`}. It pauses at $${AI.CAP} a month.</p><button class="btn plain" data-do="dropkey">Remove my key from this phone</button>` : `<p class="sm muted">Claude can work out dish names, foods and amounts from everyday speech. Paste an API key from platform.claude.com. It stays on this phone and isn't included in backups. What you say in the food box, and the names of your saved foods and batches (with your usual serving), go to Anthropic. Your photos, targets, cycle and diary don't.</p><label>Claude API key<input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label><button class="btn alt" data-do="savekey">Turn on</button>`; };
-function sSettings() { return `${head("Settings")}<form id="settings" class="col" style="gap:12px">${setFields(SET)}<button class="btn">Save</button></form><h3 id="dishup">Dishing up</h3><p class="sm muted">How you take food from your batches.</p><div class="seg"><button data-by="g" aria-pressed="${gramsMode()}">Grams</button><button data-by="p" aria-pressed="${!gramsMode()}">Portions</button></div>${gramsMode() ? `<form id="quick" class="col" style="gap:12px"><label>Quick amounts (g)<input name="quick" value="${quickG().join(", ")}" placeholder="60, 100, 150, 200"></label><p class="err" id="quick-err" role="alert"></p><button class="btn alt">Save amounts</button></form>` : ""}<h3 id="smart">Smart helper</h3>${smartBox()}<h3>Backup</h3><p class="sm muted">Your diary lives only on this phone. Save a backup to Files now and then, and before you delete the app or change phones.</p><button class="btn alt" data-do="backup">Save a backup</button><button class="btn plain" data-do="restore">Restore from a backup</button><p class="xs muted">${n0(A.logs.length)} meals logged${SET.backup ? ` · last backup ${nice(SET.backup, { day: "numeric", month: "long" })}` : " · no backup yet"}</p>`; }
+const smartBox = () => { const u = AI.usage(); return AI.on() ? `<p class="sm">On. You can talk to Nourish the way you'd talk to a person.</p><p class="sm muted">This month: ${n0(u.calls)} request${u.calls === 1 ? "" : "s"}, ${u.usd < 0.01 ? "less than 1 cent" : `about $${u.usd.toFixed(2)}`}. It pauses at $${AI.CAP} a month.</p><button class="btn plain" data-do="dropkey">Remove my key from this phone</button>` : `<p class="sm muted">Claude can work out dish names, foods and amounts from everyday speech. Paste an API key from platform.claude.com. It stays on this phone and isn't included in backups. What you say in the food box, the names of your saved foods and batches (with your usual serving), and words you've explained, go to Anthropic. Your photos, targets, cycle and diary don't.</p><label>Claude API key<input id="aikey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label><button class="btn alt" data-do="savekey">Turn on</button>`; };
+function sSettings() { return `${head("Settings")}<form id="settings" class="col" style="gap:12px">${setFields(SET)}<button class="btn">Save</button></form><h3 id="dishup">Dishing up</h3><p class="sm muted">How you take food from your batches.</p><div class="seg"><button data-by="g" aria-pressed="${gramsMode()}">Grams</button><button data-by="p" aria-pressed="${!gramsMode()}">Portions</button></div>${gramsMode() ? `<form id="quick" class="col" style="gap:12px"><label>Quick amounts (g)<input name="quick" value="${quickG().join(", ")}" placeholder="60, 100, 150, 200"></label><p class="err" id="quick-err" role="alert"></p><button class="btn alt">Save amounts</button></form>` : ""}<h3 id="smart">Smart helper</h3>${smartBox()}${learned().length ? `<h3 id="words">Words I've learned</h3><p class="sm muted">What you meant, so I don't ask twice. Remove one and I'll ask again.</p>${learned().map((w, i) => `<div class="row between"><span class="sm">“${esc(w.label)}” is ${esc(w.kind === "food" ? w.n : `${w.g}g`)}</span><button class="btn plain" style="width:auto" data-forget="${i}">Remove</button></div>`).join("")}` : ""}<h3>Backup</h3><p class="sm muted">Your diary lives only on this phone. Save a backup to Files now and then, and before you delete the app or change phones.</p><button class="btn alt" data-do="backup">Save a backup</button><button class="btn plain" data-do="restore">Restore from a backup</button><p class="xs muted">${n0(A.logs.length)} meals logged${SET.backup ? ` · last backup ${nice(SET.backup, { day: "numeric", month: "long" })}` : " · no backup yet"}</p>`; }
 
 /* ---------- actions ---------- */
 function keep() { if (!SH) return; const g = (id) => $("#" + id, sheet); if (g("text")) SH.text = g("text").value; if (g("title")) SH.title = g("title").value.trim(); if (g("cooked")) SH.cooked = g("cooked").value; if (g("serves")) SH.serves = g("serves").value; if (g("fav")) SH.fav = g("fav").checked; }
@@ -255,8 +366,8 @@ async function addText() {
   if (AI.on()) {
     SH.wait = true; SH.err = ""; drawSheet();
     try {
-      const a = await AI.ask(t, SH, allFoods(pot), pot);
-      sh.items = a.items.map((x) => x.from ? { ...x.from, ...rescale(x.from, x.g), guess: x.guess } : x.label ? { label: x.label, g: x.g } : { ...add(x.food || x.made, x.g, x.guess), ...(x.made ? { ai: true } : {}) });
+      const a = await AI.ask(t, SH, allFoods(pot), pot, learned());
+      sh.items = a.items.map((x) => x.from ? { ...x.from, ...rescale(x.from, x.g), guess: x.guess, ...(x.ask ? { ask: x.ask } : {}) } : x.label ? { label: x.label, g: x.g, ask: x.ask } : { ...add(x.food || x.made, x.g, x.guess), ...(x.made ? { ai: true } : {}), ...(x.ask ? { ask: x.ask } : {}) });
       if (a.title) sh.title = a.title; if (a.meal && !pot) sh.meal = a.meal; if (a.cooked) sh.cooked = a.cooked; if (a.serves) sh.serves = a.serves;
       sh.reply = a.reply; sh.text = sh.err = ""; return;
     } catch (e) { if (sh.items.length) { sh.err = `${e.message} Your words are still here, so you can try again.`; return; } sorry = `${e.message} I've used the basic reader instead.`; } finally { sh.wait = false; }
@@ -265,10 +376,10 @@ async function addText() {
   sh.reply = "";
   const heavy = pot ? Core.weighs(t) : { g: 0, rest: t }; if (heavy.g) sh.cooked = heavy.g;
   const many = pot ? Core.serves(heavy.rest) : { n: 0, rest: t }; if (many.n > 0 && many.n <= 50) sh.serves = many.n;
-  const d = pot || !sh.title ? Core.dish(many.rest) : { title: "", rest: many.rest }, got = d.rest ? Core.parse(d.rest, allFoods(pot), { pot }) : [];
+  const d = pot || !sh.title ? Core.dish(many.rest) : { title: "", rest: many.rest }, got = d.rest ? Core.parse(d.rest, allFoods(pot), { pot, words: learned() }) : [];
   if (d.title) sh.title = d.title;
   if (!got.length && !d.title && !many.n && !heavy.g) { sh.err = `${sorry} I couldn't find a food in that. Try 'chicken thighs 150g'.`.trim(); return; }
-  got.forEach((x) => sh.items.push(x.food ? add(x.food, x.grams, x.guess) : { label: x.label, g: x.grams }));
+  got.forEach((x) => sh.items.push({ ...(x.food ? add(x.food, x.grams, x.guess) : { label: x.label, g: x.grams }), ...(x.ask ? { ask: x.ask } : {}) }));
   sh.text = ""; sh.err = sorry; if (many.n) sh.reply = `Split into ${many.n} portion${many.n === 1 ? "" : "s"}.`;
   if (heavy.g) sh.reply = `Cooked weight: ${n0(heavy.g)}g.`;
   if (!got.length && d.title) sh.reply = `${d.title}, lovely. What's going in it?`;
@@ -278,7 +389,8 @@ function rescale(it, g) { const per = it.base || (it.g ? Core.per100(it, it.g) :
 const clean = (items) => items.map(({ n, g, k, p, c, f, fb, fid, pot }) => ({ n, g, k, p, c, f, fb, fid, ...(pot ? { pot } : {}) }));
 async function ready() {
   const sh = SH; if (sh.wait) return false;
-  if (SH.text.trim()) { await addText(); if (SH !== sh) return false; drawSheet(); if (!SH.err) toast("Check these, then save"); return false; }
+  if (SH.text.trim()) { await addText(); if (SH !== sh) return false; drawSheet(); await clarify(sh); if (SH !== sh) return false; if (!SH.err) toast("Check these, then save"); return false; }
+  if (SH.items.some((i) => i.ask || !i.n)) { SH.items.forEach((i) => { if (!i.n && !i.ask) i.ask = i.later || { label: i.label, food: true, amount: false }; }); await clarify(sh); if (SH !== sh) return false; }
   if (SH.items.some((i) => !i.n)) { SH.err = "Tap the dashed food to choose what it is, or remove it."; drawSheet(); return false; }
   if (!SH.items.length || SH.items.some((i) => !(i.g > 0))) { SH.err = "Every food needs a weight above 0g."; drawSheet(); return false; } return true;
 }
@@ -304,7 +416,7 @@ function enough(items, id) {
 const useSaved = async (id) => { const s = A.saved.find((x) => x.id === id); await saveLog({ items: s.items, title: s.name, saved: id, date: DAY, meal: /tea|coffee|latte/i.test(s.name) ? "Drink" : mealNow() }); render(); toast(`${s.name} logged`); };
 
 const DO = {
-  flip, close: closeSheet,
+  flip, close: () => leave(),
   settings: () => openSheet({ kind: "settings" }),
   say: () => { openSheet(newLog()); $("#text", sheet).focus(); },
   snap: () => { $("#cam").value = ""; $("#cam").click(); },
@@ -312,7 +424,7 @@ const DO = {
   unphoto: () => { keep(); SH.photo = SH.photoSrc = null; drawSheet(); },
   scan: () => { openSheet({ kind: "scan", back: newLog() }); startCam(); },
   codephoto: () => { stopCam(); $("#codepic").value = ""; $("#codepic").click(); },
-  work: async () => { keep(); const sh = SH; if (!SH.text.trim()) SH.err = "Say or type something first."; else await addText(); if (SH === sh) drawSheet(); },
+  work: async () => { keep(); const sh = SH; if (!SH.text.trim()) SH.err = "Say or type something first."; else await addText(); if (SH === sh) { drawSheet(); await clarify(sh); } },
   smart: () => { keep(); openSheet({ kind: "settings", back: SH }); $("#smart", sheet).scrollIntoView(); },
   savekey: () => { AI.setKey($("#aikey").value); if (SH.back) openSheet(SH.back); else drawSheet(); toast("Smart helper is on"); },
   dropkey: () => { if (!confirm("Remove your key from this phone?")) return; AI.dropKey(); drawSheet(); },
@@ -324,7 +436,7 @@ const DO = {
   again: async () => { keep(); if (!(await ready()) || !enough(SH.items)) return; await saveLog({ items: SH.items, title: SH.title, saved: SH.saved, date: today(), meal: mealNow() }); DAY = today(); closeSheet(); toast("Logged again"); },
   plate: () => openSheet(newLog({ plate: true })),
   toplate: () => { const f = allFoods().find((x) => x.pot === SH.pot), g = num($("#portion").value); if (!(g > 0)) return toast("Add how much you're having"); if (SH.back) { SH.back.items.push(add(f, g)); return openSheet(SH.back); } openSheet(newLog({ plate: true, meal: SH.meal, items: [add(f, g)] })); },
-  newpot: () => { openSheet({ kind: "pot", items: [], text: "" }); $("#text", sheet).focus(); },
+  newpot: () => { openSheet({ kind: "pot", items: [], text: "", was: BLANK }); $("#text", sheet).focus(); },
   recook: () => { const p = A.pots.find((x) => x.id === SH.pot); openSheet({ kind: "pot", items: structuredClone(p.items), text: "", title: p.name, serves: p.serves || "" }); },
   editpot: () => { const p = A.pots.find((x) => x.id === SH.pot); openSheet({ kind: "pot", edit: p.id, items: structuredClone(p.items), text: "", title: p.name, serves: p.serves || "", cooked: p.unweighed ? "" : p.cooked }); },
   weigh: async () => {
@@ -365,7 +477,7 @@ const DO = {
     if (!Object.keys(days).length) return toast("Log a meal first");
     if (await shareFile(`nourish-${stamp()}.json`, { app: "nourish", version: 1, exported_at: new Date().toISOString(), days })) { SET.sent = today(); await saveSet(); render(); }
   },
-  backup: async () => { const d = { app: "nourish-backup", version: 1, made: new Date().toISOString() }; for (const s of DB.STORES) d[s] = await DB.all(s); if (await shareFile(`backup-of-nourish-${stamp()}.json`, d)) { SET.backup = today(); await saveSet(); drawSheet(); } },
+  backup: async () => { const d = { app: "nourish-backup", version: 1, made: new Date().toISOString() }; for (const s of DB.STORES) d[s] = await DB.all(s); d.settings = d.settings.filter((x) => x.id === "main"); if (await shareFile(`backup-of-nourish-${stamp()}.json`, d)) { SET.backup = today(); await saveSet(); drawSheet(); } },
   restore: () => { $("#restore").value = ""; $("#restore").click(); },
 };
 const stamp = () => { const d = new Date(); return Core.iso(d) + "-" + [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, "0")).join(""); };
@@ -494,6 +606,8 @@ document.addEventListener("click", guard(async (e) => {
   if (d.do) { if (b.dataset.busy) return; b.dataset.busy = 1; try { await DO[d.do](); } finally { delete b.dataset.busy; } return; }
   if (d.nav) { VIEW = d.nav; if (VIEW === "today") DAY = today(); render(); return scrollTo(0, 0); }
   if (d.day) { DAY = d.day; return render(); }
+  if (d.goto) { DAY = d.goto; VIEW = "today"; render(); return scrollTo(0, 0); }
+  if (d.forget) { SET.words = learned().filter((_, i) => i !== +d.forget); await saveSet(); drawSheet(); $("#words").scrollIntoView(); return; }
   if (d.range) { RANGE = d.range; return render(); }
   if (d.quick) { b.disabled = true; return useSaved(d.quick); }
   if (d.log) { const l = A.logs.find((x) => x.id === d.log); return openSheet({ kind: "log", text: "", ...structuredClone(l) }); }
@@ -514,9 +628,11 @@ document.addEventListener("click", guard(async (e) => {
 /* start from what was taken last time from this batch, or an earlier pot of the same dish */
 const lastTaken = (p) => { for (const l of [...A.logs].sort((a, b) => b.at - a.at)) for (const i of l.items) { const q = i.pot && A.pots.find((x) => x.id === i.pot); if (q && !q.unweighed && q.name === p.name) return i.g; } return 0; };
 const startWith = (p) => Math.round(Math.min(byGrams(p) ? lastTaken(p) || 100 : p.serves ? p.cooked / p.serves : 100, p.left) * 10) / 10;
-function choose(food, guess) { const { back, i } = SH; if (i === null || i === undefined) back.items.push(add(food, food.dp || 100, true)); else back.items[i] = add(food, food.pot ? food.dp : back.items[i].g); back.err = ""; openSheet(back); }
+async function choose(food) { const { back, i, keep: k } = SH, old = i === null || i === undefined ? null : back.items[i], a = old && old.ask;
+  if (a && a.food) { settle(back, i, food); if (k) await learnFood(a, food, back.kind === "pot"); }
+  else if (i === null || i === undefined) back.items.push(add(food, food.dp || 100, true)); else back.items[i] = add(food, food.pot ? food.dp : back.items[i].g); back.err = ""; openSheet(back); if (a) await clarify(back); }
 sheet.addEventListener("input", (e) => {
-  const t = e.target;
+  const t = e.target; if (t.closest("#label")) SH.typed = true; keep(); draftSoon();
   if (t.dataset.g) { const it = SH.items[+t.dataset.g], g = Math.max(0, num(t.value) || 0), r = it.g ? g / it.g : null; const f = allFoods().find((x) => x.id === it.fid) || A.pots.filter((p) => "pot:" + p.id === it.fid).map((p) => p.per)[0];
     if (it.n) { if (!it.base) it.base = f ? Core.forGrams(f, 100) : it.g ? Core.per100(it, it.g) : null; if (it.base) Object.assign(it, Core.forGrams(it.base, g)); else if (r) Core.KEYS.forEach((k) => { it[k] *= r; }); }
     it.g = g; it.guess = false; const s = $("small", t.closest(".line")); if (it.n) s.textContent = `${n0(it.k)} kcal · ${n0(it.p)}g protein`; }
@@ -534,20 +650,20 @@ sheet.addEventListener("input", (e) => {
 });
 document.addEventListener("submit", guard(async (e) => {
   e.preventDefault(); const f = e.target;
-  if (f.id === "welcome" || f.id === "settings") { try { SET = { ...readFields(f, SET || { id: "main" }) }; } catch (err) { $("#set-err", f).textContent = err.message; return; } await saveSet(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); if (sheet.open) closeSheet(); else render(); return toast("Saved"); }
+  if (f.id === "welcome" || f.id === "settings") { try { SET = { ...readFields(f, SET || { id: "main" }) }; } catch (err) { $("#set-err", f).textContent = err.message; return; } await saveSet(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); if (sheet.open && SH && SH.back) openSheet(SH.back); else if (sheet.open) closeSheet(); else render(); return toast("Saved"); }
   if (f.id === "quick") { const xs = [...new Set(new FormData(f).get("quick").split(/[^\d]+/).filter(Boolean).map(Number))].sort((a, b) => a - b); if (!xs.length || xs.length > 6 || xs.some((x) => x < 1 || x > 2000)) return void ($("#quick-err").textContent = "Add between 1 and 6 amounts, like 60, 100, 150."); SET.quick = xs; await saveSet(); drawSheet(); $("#dishup").scrollIntoView(); return toast("Saved"); }
   if (f.id === "code") return lookup(new FormData(f).get("code"));
   if (f.id === "label") {
     const v = Object.fromEntries(new FormData(f)), x = { id: uid(), n: v.n.trim(), st: "", dp: (SH.food && SH.food.dp) || 100, ...(SH.code ? { code: SH.code } : {}) }, err = (m) => { $("#label-err").textContent = m; };
     for (const [k, hi, what] of [["k", 900, "Calories"], ["p", 100, "Protein"], ["c", 100, "Carbohydrate"], ["f", 100, "Fat"], ["fb", 100, "Fibre"]]) { const y = v[k] === "" && k === "fb" ? 0 : num(v[k]); if (y === null || y < 0 || y > hi) return err(`${what} per 100g should be between 0 and ${hi}.`); x[k] = y; }
     if (!x.n) return err("Give it a name."); if (x.p + x.c + x.f > 105) return err("Those add up to more than 100g. Check you're using the 'per 100g' column.");
-    await DB.put("foods", x); A.foods = await DB.all("foods"); choose({ ...x, own: 1 });
+    await DB.put("foods", x); A.foods = await DB.all("foods"); await choose({ ...x, own: 1 });
   }
 }));
 /* a new day started while the app was open */
-document.addEventListener("visibilitychange", () => { if (!document.hidden && SH && SH.kind === "scan" && !SH.busy && STREAM && STREAM.getVideoTracks()[0].readyState === "ended") { stopCam(); startCam(); } if (document.hidden || sheet.open || !SET) return; const t = today(); if (t !== LASTDAY) { if (DAY === LASTDAY) DAY = t; LASTDAY = t; } render(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && SH) { keep(); saveDraft(); } if (!document.hidden && SH && SH.kind === "scan" && !SH.busy && STREAM && STREAM.getVideoTracks()[0].readyState === "ended") { stopCam(); startCam(); } if (document.hidden || sheet.open || !SET) return; const t = today(); if (t !== LASTDAY) { if (DAY === LASTDAY) DAY = t; LASTDAY = t; } render(); });
 
 (async () => {
-  try { await DB.open(); SET = (await DB.get("settings", "main")) || null; await reload(); render(); } catch (e) { console.error(e); $("#view").innerHTML = '<div class="card"><h2>Nourish can\'t open its storage</h2><p>Private browsing blocks it. Open the app from your Home Screen, or in a normal Safari tab.</p></div>'; }
+  try { await DB.open(); SET = (await DB.get("settings", "main")) || null; await reload(); render(); if (SET) await resume(); } catch (e) { console.error(e); $("#view").innerHTML = '<div class="card"><h2>Nourish can\'t open its storage</h2><p>Private browsing blocks it. Open the app from your Home Screen, or in a normal Safari tab.</p></div>'; }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

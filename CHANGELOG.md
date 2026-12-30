@@ -22,3 +22,12 @@
 - Copy for my PT (Summary): the last 7 full days, or just today, as a message to paste.
 - Make a plate is now on Today, not Batches, and replaces the "Add lunch" and "Same as the day before" buttons.
 - Make a plate: mix portions from several batches with any other food, and log it as one meal. Batches can also be added from the normal meal screen.
+
+## 30 Dec 2026
+- Closing an unfinished meal or recipe asks before discarding it. The ✕ inside "Search foods" and similar screens now goes back to what you were doing.
+- If the app is closed part-way through, it reopens where you left off.
+- "Just to clarify" pop-ups for foods and measurements it doesn't understand: pick a suggestion, type your own, or add it from the packet. It remembers, and Settings lists what it has learned.
+- Spelling slips such as "brocoli" get the right suggestion. "A couple of" means two. Salt added.
+- Fibre goal in Settings. Protein, carbs, fat and fibre each turn green when on track. The whole card turns green when protein, fibre and calories are all on track (1,500 up to the day's target), with a small animation the first time.
+- Carbs and fat ranges are worked out from the day's calorie target, or typed in under Settings.
+- Streak days are shaded by how much was logged, and Summary > Month shows the month as a picture. Tap a day to open it.

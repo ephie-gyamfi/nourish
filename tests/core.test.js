@@ -65,3 +65,31 @@ test("PT message: averages skip missed days, and nothing private is in it", () =
   assert.ok(t.includes("Daily average: 2,000 kcal (aiming for 2,200 on average)"), t); assert.ok(t.includes("Logged 2 of 3 days")); assert.ok(t.includes("*Tue 22 Dec*: Not logged")); assert.ok(t.includes("*Mon 21 Dec*: 1,800 of 2,000 kcal")); assert.ok(t.includes("• Lunch: Stew (1,800)"));
   assert.equal(C.ptText([]), ""); assert.ok(C.ptText([d("2026-12-21", 900, null)], true).includes("*Mon 21 Dec*: 900 kcal"));
 });
+test("measures with no fixed size are asked about, ordinary ones aren't", () => {
+  const ask = (t) => C.parse(t, FOODS).map((x) => (x.ask ? (x.ask.food ? "food " : "") + (x.ask.amount ? "amount" : "") : "").trim());
+  assert.deepEqual(ask("a dollop of greek yoghurt"), ["amount"]); assert.deepEqual(ask("3 spoons of sugar"), ["amount"]); assert.deepEqual(ask("lots of broccoli"), ["amount"]);
+  for (const t of ["150g bulgur wheat, two chicken thighs and some broccoli", "a tablespoon of olive oil", "a couple of eggs", "a pinch of salt", "a pinch of cinnamon", "jollof rice 200g", "black coffee", "spicy chicken thighs 150g", "2 slices of sourdough"]) assert.ok(ask(t).every((x) => !x), `${t}: ${ask(t)}`);
+  assert.deepEqual(C.amounts({ word: "spoon", qty: 2 }, FOODS.find((f) => f.n === "Sugar")).map((x) => x.text), ["Teaspoon", "Dessertspoon", "Tablespoon"]);
+});
+test("words that aren't understood get likely suggestions, even when misspelled", () => {
+  const top = (t) => (C.suggest(t, FOODS)[0] || {}).n;
+  assert.equal(top("brocoli"), "Broccoli, cooked"); assert.equal(top("chiken thighs"), "Chicken thigh, skinless, cooked"); assert.equal(top("zorgle"), undefined);
+  for (const t of ["200g zorgle", "zorgle chicken 100g"]) assert.equal(C.parse(t, FOODS)[0].ask.food, true, t);
+});
+test("words explained once are remembered", () => {
+  const words = [{ kind: "food", key: C.foodKey("zorgle"), n: "Bulgur wheat, cooked" }, { kind: "amount", key: "dollop|Greek yoghurt, full fat", g: 40 }];
+  const [z] = C.parse("200g zorgle", FOODS, { words }), [y] = C.parse("2 dollops of greek yoghurt", FOODS, { words });
+  assert.equal(z.food.n, "Bulgur wheat, cooked"); assert.equal(z.ask, null); assert.equal(y.grams, 80); assert.equal(y.guess, false); assert.equal(y.ask, null);
+  assert.equal(C.parse("200g zorgle", FOODS, { words, pot: true })[0].food, null);
+});
+test("how much of a day was logged", () => {
+  const L = C.dayLevel; assert.equal(L([]), 0); assert.equal(L(["Dinner"]), 1); assert.equal(L(["Drink", "Drink"]), 1); assert.equal(L(["Lunch", "Drink"]), 2); assert.equal(L(["Lunch", "Dinner"]), 3); assert.equal(L(["Breakfast", "Lunch", "Dinner"]), 4);
+});
+test("each goal goes green by itself; the whole day needs protein, fibre and calories", () => {
+  const s = { pmin: 80, pmax: 110, fibre: 25 }, day = (o) => C.goals({ k: 1900, p: 90, c: 220, f: 60, fb: 26, ...o }, 2000, s);
+  assert.deepEqual(C.ranges(2000, s), { c: [200, 275], f: [44, 78] }); assert.deepEqual(C.ranges(2000, { carbs: [100, 150] }).c, [100, 150]);
+  assert.deepEqual(day({}), { p: true, fb: true, c: true, f: true, k: true, all: true });
+  assert.equal(day({ k: 2000 }).all, true); assert.equal(day({ k: 2001 }).all, false); assert.equal(day({ k: 1500 }).all, true); assert.equal(day({ k: 1499 }).all, false);
+  assert.equal(day({ c: 300, f: 90 }).all, true); assert.equal(day({ c: 300 }).c, false); assert.equal(day({ c: 10 }).c, false);
+  assert.equal(day({ fb: 20 }).all, false); assert.equal(day({ fb: 20 }).p, true); assert.equal(C.goals({ k: 1900, p: 90, c: 0, f: 0, fb: 30 }, null, s).all, false);
+});

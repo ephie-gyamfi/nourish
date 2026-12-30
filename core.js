@@ -42,10 +42,67 @@
       .filter((x) => x.s > 0.25).sort((a, b) => b.s - a.s).slice(0, limit);
   }
 
+  /* closest foods for a word that wasn't understood, allowing for spelling: "brocoli" -> Broccoli */
+  function alike(a, b) {
+    if (a === b) return 1;
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+    const s = 1 - row[b.length] / Math.max(a.length, b.length); return s >= 0.6 ? s : 0;
+  }
+  const plain = (s) => [...new Set(tokens(s).filter((w) => !COOKED.test(w) && !RAW.test(w)))];
+  function suggest(text, foods, wanted = "c", limit = 4) {
+    const q = plain(text); if (!q.length) return [];
+    return foods.map((f) => {
+      let s = 0;
+      for (const cand of [f.n, ...(f.a || [])]) { const c = plain(cand); if (c.length) s = Math.max(s, (2 * q.reduce((t, w) => t + Math.max(...c.map((x) => alike(w, x))), 0)) / (q.length + c.length)); }
+      return { f, s: s && s + (f.st ? (f.st === wanted ? 0.06 : -0.06) : 0) + (f.own ? 0.08 : 0) };
+    }).filter((x) => x.s > 0.4).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.f);
+  }
+
+  /* measures with no fixed size: grams for a small, medium and generous one */
+  const ODD = { pinch: [0.5, 1, 2], dash: [1, 3, 5], sprinkle: [2, 5, 10], sprinkling: [2, 5, 10], drizzle: [5, 10, 15], splash: [10, 20, 30], glug: [10, 15, 30], knob: [10, 15, 25], dollop: [15, 30, 45], sprig: [1, 2, 3], squeeze: [5, 10, 15], squirt: [5, 10, 15], ladle: [100, 150, 200], spoon: null };
+  const SIZE = "(?:(?:small|little|big|large|medium|good|generous|nice|heaped|level|tiny|whole)\\s+)*", HOWMANY = "(?:(\\d+(?:\\.\\d+)?|an?|some)\\s+)?";
+  const ODD1 = new RegExp(`(?:^|\\s)${HOWMANY}${SIZE}(${Object.keys(ODD).join("|")})(?:ful)?(?:e?s)?\\b(?:\\s+of\\b)?`);
+  const ODD2 = new RegExp(`(?:^|\\s)${HOWMANY}${SIZE}([a-z]+)\\s+of\\s+(?=[a-z])`);
+  const NOTODD = new Set(["kind", "sort", "type", "variety", "rest", "instead", "out", "full", "made", "all", "most", "half", "both", "one", "each", "because", "leftover", "couple", "top"]);
+  /* "a big dollop of yoghurt" -> { word: "dollop", qty: 1, rest: "yoghurt" } */
+  function measure(text, foods) {
+    let m = text.match(ODD1), word = m && m[2];
+    if (!m) {
+      m = text.match(ODD2); if (!m || UNIT[m[2]] || NOTODD.has(m[2])) return null;
+      word = singular(m[2].replace(/(ch|sh|x)es$/, "$1"));
+      if (foods.some((f) => [f.n, ...(f.a || [])].some((n) => tokens(n).includes(word)))) return null; // "leg of lamb"
+    }
+    return { word, qty: +m[1] || 1, rest: (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).trim() };
+  }
+  /* what an odd measure could mean, as choices with total grams */
+  function amounts({ word, qty }, food) {
+    const tb = (food && food.tb) || 15, dp = (food && food.dp) || 100, tidy = (g) => (g < 10 ? Math.max(0.5, Math.round(g * 2) / 2) : Math.round(g / 5) * 5);
+    const xs = word === "spoon" ? [["Teaspoon", tb / 3], ["Dessertspoon", (tb * 2) / 3], ["Tablespoon", tb]] : ODD[word] ? [["Small", ODD[word][0]], ["Medium", ODD[word][1]], ["Generous", ODD[word][2]]] : [["A small amount", dp / 2], ["A usual portion", dp], ["A big portion", dp * 1.5]];
+    return xs.map(([text, g]) => ({ text, grams: tidy(g * qty) }));
+  }
+
+  /* grams for an amount of a food. how = { qty, unit, hot, word } */
+  function weight(food, { qty, unit, hot, word }) {
+    if (unit === "g") return { grams: qty, guess: false }; if (unit === "kg") return { grams: qty * 1000, guess: false }; if (unit === "oz") return { grams: qty * 28.35, guess: false };
+    if (unit === "odd") { const xs = amounts({ word, qty }, food); return { grams: (word === "spoon" ? xs[2] : xs[1]).grams, guess: true }; }
+    const dp = food ? (hot && /milk|drink/i.test(food.n) ? 30 : food.dp || 100) : 100, tb = (food && food.tb) || 15; let grams;
+    if (unit === "tb") grams = qty * tb; else if (unit === "ts") grams = (qty * tb) / 3;
+    else if (unit === "cup") grams = qty * 240; else if (unit === "mug") grams = qty * 300;
+    else if (unit === "tin") grams = qty * (food && food.pc >= 100 ? food.pc : 240);
+    else if (unit === "pc") grams = qty * ((food && food.pc) || dp); else grams = (qty || 1) * dp;
+    return { grams, guess: !(food && food.liquid && food.k < 2) };
+  }
+
+  /* words she has explained before: { kind: "food", key, n } or { kind: "amount", key, g } */
+  const foodKey = (text, pot) => plain(text).join(" ") + (pot ? "|batch" : "");
+  const amountKey = (word, food) => `${word}|${food.n}`;
+  const MILD = new Set(["fresh", "organic", "leftover", "plain", "nice", "tasty", "hot", "cold", "warm", "whole", "sliced", "chopped", "diced", "grated", "mashed", "few", "couple", "extra", "more", "tiny", "little", "big"]);
+
   /* "100g cooked bulgur wheat and two eggs" -> [{ food, grams, guess }] ; pot = ingredients going in raw */
-  function parse(text, foods, { pot = false } = {}) {
+  function parse(text, foods, { pot = false, words = [] } = {}) {
     let s = " " + text.toLowerCase().replace(/(\d),(\d{3})\b/g, "$1$2").replace(/[’']/g, "") + " ";
-    s = wordNumbers(s).replace(/(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|tbsp|tsp)\b/g, "$1 $2");
+    s = wordNumbers(s).replace(/\b(?:a )?couple(?: of)?\b/g, "2 ").replace(/(\d+(?:\.\d+)?)\s*(g|kg|ml|l|oz|tbsp|tsp)\b/g, "$1 $2");
     // "bulgur wheat, 100g" -> keep the amount with its food (only when that food has no amount yet)
     s = s.replace(/([a-z][a-z ]*?)\s*,\s*(\d+(?:\.\d+)? (?:g|kg|ml|l|oz|tbsp|tsp|grams?))(?=\s*(?:[,;\n.]|and\b|$))/g, "$1 $2");
     const chunks = s.split(/[\n;,+&]|\band\b|\bwith\b|\bplus\b|\bthen\b|\.\s/).map((x) => x.trim()).filter((x) => x && tokens(x).some((w) => /[a-z]/.test(w)));
@@ -53,29 +110,26 @@
     const out = [];
     for (const raw of chunks) {
       const units = Object.keys(UNIT).sort((a, b) => b.length - a.length).join("|");
-      let qty = null, unit = null, rest = raw;
+      let qty = null, unit = null, rest = raw, odd = null;
       let m = raw.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:x\\s*)?(${units})\\b`));
       if (m) { qty = +m[1]; unit = UNIT[m[2]]; rest = raw.replace(m[0], " "); if (m[2] === "clove" || m[2] === "cloves") rest += " garlic"; }
+      else if ((odd = measure(raw, foods))) { qty = odd.qty; unit = "odd"; rest = odd.rest; }
       else if ((m = raw.match(/\b(\d+(?:\.\d+)?)\b(?!\s*%)/))) { qty = +m[1]; unit = "pc"; rest = raw.replace(m[0], " "); }
       else if ((m = raw.match(new RegExp(`\\ban?\\s+(${units})\\b`)))) { qty = 1; unit = UNIT[m[1]]; rest = raw.replace(m[0], " "); }
       const label = raw.trim();
       const wanted = RAW.test(rest) ? "r" : COOKED.test(rest) || unit === "tin" ? "c" : pot ? "r" : "c";
       let hits = search(rest, foods, wanted);
       if (unit === "tin") { const t = search("tinned " + rest, foods, wanted); if (hits[0] && t[0].s >= hits[0].s) hits = t; } // "a tin of tomatoes" is the tinned kind
-      const food = hits[0] && hits[0].s > 0.55 ? hits[0].f : null;
-      let grams = null, guess = false;
-      const dp = food ? (hot && /milk|drink/i.test(food.n) ? 30 : food.dp || 100) : 100;
-      if (unit === "g") grams = qty; else if (unit === "kg") grams = qty * 1000; else if (unit === "oz") grams = qty * 28.35;
-      else {
-        guess = true;
-        const tb = (food && food.tb) || 15;
-        if (unit === "tb") grams = qty * tb; else if (unit === "ts") grams = (qty * tb) / 3;
-        else if (unit === "cup") grams = qty * 240; else if (unit === "mug") grams = qty * 300;
-        else if (unit === "tin") grams = qty * (food && food.pc >= 100 ? food.pc : 240);
-        else if (unit === "pc") grams = qty * ((food && food.pc) || dp); else grams = (qty || 1) * dp;
-        if (food && food.liquid && food.k < 2) guess = false;
-      }
-      out.push({ label, food, grams: Math.round(grams * 10) / 10, guess, near: hits.slice(0, 5).map((h) => h.f) });
+      const key = foodKey(rest, pot), told = words.find((w) => w.kind === "food" && w.key === key), known = told && foods.find((f) => f.n === told.n);
+      const food = known || (hits[0] && hits[0].s > 0.55 ? hits[0].f : null), how = { qty, unit, hot, ...(odd ? { word: odd.word } : {}) };
+      let { grams, guess } = weight(food, how);
+      const said = odd && food && words.find((w) => w.kind === "amount" && w.key === amountKey(odd.word, food)); if (said) { grams = said.g * qty; guess = false; }
+      /* worth asking about: no food found, a word that fits nothing in the food it picked, or a measure with no fixed size */
+      const mine = food && !known ? new Set([food.n, ...(food.a || [])].flatMap(plain)) : null;
+      const unsure = !food || (!!mine && hits[0].s < 0.75 && plain(rest).some((w) => /[a-z]/.test(w) && !MILD.has(w) && !mine.has(w)));
+      const vague = !!odd && !said && (!food || (() => { const xs = amounts(odd, food); return ((xs[2].grams - xs[0].grams) * food.k) / 100 >= 5; })()); // a pinch of cinnamon changes nothing, so don't ask
+      const ask = unsure || vague ? { label: unsure ? rest.replace(/\s+/g, " ").trim() || label : label, food: unsure, amount: vague, how } : null;
+      out.push({ label, food, grams: Math.round(grams * 10) / 10, guess, ask });
     }
     return out;
   }
@@ -127,6 +181,25 @@
     return n;
   }
 
+  /* ---- goals: which parts of a day are on track ---- */
+  const FLOOR = 1500; // the lowest target the app allows; a day under this isn't celebrated
+  /* carbs and fat: her own from-to numbers, or worked out from the day's calories (40-55% carbs, 20-35% fat) */
+  function ranges(target, s) {
+    const of = (lo, hi, per) => (target ? [Math.round((target * lo) / per), Math.round((target * hi) / per)] : null);
+    return { c: s.carbs || of(0.4, 0.55, 4), f: s.fat || of(0.2, 0.35, 9) };
+  }
+  function goals(t, target, s) {
+    const r = ranges(target, s), x = Math.round, inside = (v, a) => !!a && x(v) >= a[0] && x(v) <= a[1];
+    const g = { p: !!s.pmin && x(t.p) >= s.pmin, fb: x(t.fb) >= (s.fibre || 25), c: inside(t.c, r.c), f: inside(t.f, r.f), k: !!target && inside(t.k, [FLOOR, target]) };
+    return { ...g, all: g.p && g.fb && g.k };
+  }
+
+  /* how much of a day was logged, 0 to 4. Three meals is a full day; a snack or drink adds a little to a one-meal day */
+  function dayLevel(meals) {
+    const m = new Set(meals), main = ["Breakfast", "Lunch", "Dinner"].filter((x) => m.has(x)).length;
+    return !m.size ? 0 : main === 3 ? 4 : main === 2 ? 3 : main === 1 && (m.has("Snack") || m.has("Drink")) ? 2 : 1;
+  }
+
   /* ---- cycle: same rules as the Life Hub ---- */
   function cycleOn(date, c) {
     const starts = [...(c.history || [])].filter((s) => s <= date).sort();
@@ -155,6 +228,6 @@
     const c = s.cycleOn && s.cycle ? cycleOn(date, s.cycle) : null;
     return c && (c.phase === "Luteal" || c.phase === "Period due") ? s.maintenance : s.deficit;
   }
-  const api = { iso, addDays, daysBetween, wordNumbers, search, parse, dish, serves, weighs, potScale, ptText, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
+  const api = { iso, addDays, daysBetween, wordNumbers, search, suggest, measure, amounts, weight, foodKey, amountKey, dayLevel, ranges, goals, parse, dish, serves, weighs, potScale, ptText, KEYS, zero, forGrams, sum, per100, streak, cycleOn, targetOn };
   if (typeof module !== "undefined") module.exports = api; else root.Core = api;
 })(this);

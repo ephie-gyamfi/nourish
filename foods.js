@@ -192,6 +192,7 @@
     ["Tea, black", "", 0, 0, 0, 0, 0, { a: ["tea", "cup tea", "green tea", "herbal tea", "peppermint tea"], pc: 250, dp: 250, liquid: 1 }],
     ["Coffee, black", "", 1, 0.1, 0, 0, 0, { a: ["coffee", "black coffee", "americano"], pc: 250, dp: 250, liquid: 1 }],
     ["Latte, semi-skimmed", "", 43, 3, 4.3, 1.5, 0, { a: ["latte", "flat white", "cappuccino"], pc: 300, dp: 300, liquid: 1 }],
+    ["Salt", "", 0, 0, 0, 0, 0, { a: ["salt", "sea salt", "table salt"], pc: 1, dp: 1, tb: 18 }],
     ["Water", "", 0, 0, 0, 0, 0, { a: ["water", "sparkling water"], pc: 250, dp: 250, liquid: 1 }],
     ["Orange juice", "", 43, 0.6, 9.5, 0.1, 0.2, { a: ["orange juice", "juice", "apple juice"], pc: 150, dp: 150, liquid: 1 }],
     ["Cola", "", 42, 0, 10.6, 0, 0, { a: ["cola", "coke"], pc: 330, dp: 330, liquid: 1 }],

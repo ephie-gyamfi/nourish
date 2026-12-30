@@ -18,6 +18,9 @@
 - [ ] West African foods pack: weighed, tested recipes
 - [ ] Send to the hub with a Shortcut instead of by hand
 
+- [x] Ask before discarding, clarifying pop-ups, green day, streak shades and month picture (30 Dec)
+- [ ] Check those on the real iPhone, including the pop-up with the keyboard open, and the smart helper's own questions with a real key
+
 ## Version 2: native iPhone app
 - [ ] Reminders that know whether you've logged
 - [ ] Talk without the keyboard microphone

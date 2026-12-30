@@ -22,6 +22,12 @@ Make tracking home cooking so easy it actually happens, without the data leaving
 - 28 Dec: grams only work for a batch once its cooked weight is known, because food changes weight as it cooks. The app says so rather than guessing.
 - 28 Dec: batches are served by grams by default (`SET.serveBy`, `SET.quick`), as weighing suits the user better. An unweighed batch asks for its weight; one already part-eaten asks what's left and works out the whole.
 - 28 Dec: the PT message includes the daily calorie target, so a cycle-matched target can be seen changing, but never says why.
+- 30 Dec: closing an unfinished meal or recipe asks first. From a screen inside it (search, label, serving), the ✕ goes back to it. The unfinished copy is kept in `settings` under the id `draft` and left out of backups.
+- 30 Dec: unknown foods and measures with no fixed size are asked about in a pop-up. Answers are kept in `SET.words`. Amounts are remembered per food, because a dollop of butter isn't a dollop of yoghurt. Measures that would change the total by under 5 kcal (a pinch of cinnamon) aren't asked about.
+- 30 Dec: fibre goal added to Settings (`SET.fibre`, 25 g to start, the figure Summary already used). Protein is on track from its "from" number, fibre from its goal.
+- 30 Dec: carbs and fat go green inside a range: 40 to 55% and 20 to 35% of the day's calories unless typed in (`SET.carbs`, `SET.fat`). They don't affect the whole card.
+- 30 Dec: the whole card goes green when protein, fibre and calories are on track. Calories count from 1,500 (the lowest target allowed) up to that day's target, which is maintenance in the luteal phase, so a very low day isn't celebrated. Only new wins are animated, and not when the phone has Reduce Motion on.
+- 30 Dec: how much of a day was logged has 4 levels (`Core.dayLevel`): one thing; a meal plus a snack or drink; two meals; three meals. The streak itself still counts any logged day.
 
 ## Design rules
 Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B, accent #C2316B. Plum: background #24122A, ink #FFF2F6, accent #F5A3C0. Encouraging, never scolding: no red warnings about food, no praise for eating less.
@@ -34,7 +40,7 @@ Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B,
 | `saved` | one-tap favourites |
 | `pots` | ingredients, cooked weight, weight left, values per 100 g |
 | `photos` | photos, shrunk to 1,000 px |
-| `settings` | targets, cycle starts |
+| `settings` | `main`: targets, cycle starts, learned words. `draft`: an unfinished meal or recipe |
 
 Each logged item keeps its own copy of the numbers, so correcting a food later never rewrites history.
 
@@ -48,6 +54,8 @@ Each logged item keeps its own copy of the numbers, so correcting a food later n
 | **Per 100 g** | The standard column on a food label |
 | **Dry / cooked** | Grains weigh about 2.5 to 3 times more cooked. Match the food to how you weighed it |
 | **Guessed weight** | No grams were given, so a usual portion was used |
+| **Learned word** | A food name or measure you explained once, so the app doesn't ask again |
+| **Draft** | The kept copy of a meal or recipe you haven't saved yet |
 | **Typical recipe** | A home dish whose real numbers depend on your recipe; a pot is more accurate |
 | **Maintenance** | Calories that keep weight steady |
 | **Deficit** | Eating a bit below maintenance to lose fat |

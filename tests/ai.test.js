@@ -14,3 +14,8 @@ test("impossible numbers are refused", () => {
 });
 test("the request holds only what was said, the entry and food names", () => { const r = JSON.stringify(AI.request("a pear", draft, FOODS, true)); assert.ok(r.includes("a pear") && r.includes("My oats")); assert.ok(!/history|deficit|photo/.test(r)); });
 test("a meal request lists batches with their portion size, a batch cook doesn't", () => { const fs = [{ n: "Cabbage stew", pot: "a", dp: 320.4 }, ...FOODS]; assert.ok(AI.request("stew", { items: [] }, fs, false).system.includes("Cabbage stew: 320 g")); assert.ok(!AI.request("stew", { items: [] }, fs, true).system.includes("cooked batches")); });
+test("anything Claude marks as unclear is passed on as a question", () => {
+  const a = AI.tidy(reply([item({ food: "Greek yoghurt, full fat", weight_was_given: false, unclear: "amount", heard: "a dollop of yoghurt", options: [{ text: "Small dollop", grams: 15 }, { text: "Silly", grams: -4 }] }), item({ food: "Pear", unclear: "", heard: "", options: [] })]), { items: [] }, FOODS);
+  assert.deepEqual(a.items[0].ask, { label: "a dollop of yoghurt", food: false, amount: true, options: [{ text: "Small dollop", grams: 15 }] }); assert.equal(a.items[1].ask, undefined);
+  assert.ok(AI.request("x", draft, FOODS, false, [{ kind: "amount", label: "a dollop of yoghurt", g: 30 }]).system.includes("a dollop of yoghurt = 30 g"));
+});

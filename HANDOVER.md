@@ -1,7 +1,7 @@
 # Handover: Nourish
 
-**Where it's up to (24 Dec 2026):** version 1 is built and tested in a phone-sized Chrome. Not yet tried on a real iPhone.
-**Next step:** publish it (`SETUP.md`), then work through the "real iPhone" checks in `ROADMAP.md`.
+**Where it's up to (30 Dec 2026):** version 1 is live and on the iPhone. The 30 Dec changes (see `CHANGELOG.md`) are tested in a phone-sized Chrome and with a stand-in for Claude, but not yet on a real iPhone or with a real key.
+**Next step:** commit and push, then the open checks in `ROADMAP.md`.
 
 ## Paste this into a new chat
 > I'm building Nourish, a local-first food diary for my iPhone, in `~/Codework/nourish`. Read README, PLAN, ROADMAP and HANDOVER first. Follow the decisions log and design rules, keep my data on my phone, keep personal details out of this public repository, and ask clarifying questions as multiple-choice pop-ups. Update the docs at the end.
@@ -12,6 +12,7 @@
 - Run `node --test tests/*.test.js` before every push.
 
 ## Good to know
+- `pop()` in `app.js` is the one pop-up for choices. `leave()` is what every ✕ does; `clarify()` works through each item's `ask`.
 - Design canvas: https://claude.ai/artifact/NvUwWKUSKUwwaCJYm93rus (private; board 1 is the chosen look, 5 is evening).
 - `core.js` cycle rules must match `cycle()` in the Life Hub's `web/app.js`.
 - Hub side: `life-hub/services/food_feed.py` reads the file, `life-hub/web/food.js` draws it. Originals are in `life-hub/archive/before-nourish/`.
