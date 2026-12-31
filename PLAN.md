@@ -28,6 +28,8 @@ Make tracking home cooking so easy it actually happens, without the data leaving
 - 30 Dec: carbs and fat go green inside a range: 40 to 55% and 20 to 35% of the day's calories unless typed in (`SET.carbs`, `SET.fat`). They don't affect the whole card.
 - 30 Dec: the whole card goes green when protein, fibre and calories are on track. Calories count from 1,500 (the lowest target allowed) up to that day's target, which is maintenance in the luteal phase, so a very low day isn't celebrated. Only new wins are animated, and not when the phone has Reduce Motion on.
 - 30 Dec: how much of a day was logged has 4 levels (`Core.dayLevel`): one thing; a meal plus a snack or drink; two meals; three meals. The streak itself still counts any logged day.
+- 31 Dec: egg figures come from UK food composition data (raw 12.6 g protein, boiled 14.1 g per 100 g). The other foods added that day are typical values, to be checked when CoFID goes in.
+- 31 Dec: a raw or cooked word in a search beats the default for the screen (raw in a batch, cooked in a meal). An exact match on a food's other names wins a tie.
 
 ## Design rules
 Fraunces for headings, DM Sans for text. Blush: background #FFF5F7, ink #3A1F2B, accent #C2316B. Plum: background #24122A, ink #FFF2F6, accent #F5A3C0. Encouraging, never scolding: no red warnings about food, no praise for eating less.

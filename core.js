@@ -37,8 +37,10 @@
   function search(text, foods, wanted = "c", limit = 12) {
     const all = [...new Set(tokens(text))], q = all.filter((w) => !COOKED.test(w) && !RAW.test(w));
     if (!q.length) return [];
-    const t = q.join(" ");
-    return foods.map((f) => { let s = score(q, f, wanted); if (s < 0.3 && t.length > 2 && f.n.toLowerCase().includes(t)) s = 0.4; return { f, s }; })
+    wanted = RAW.test(text) ? "r" : COOKED.test(text) ? "c" : wanted; // "raw egg" means raw, even while logging a meal
+    const t = q.join(" "), said = tokens(text).join(" ");
+    return foods.map((f) => { let s = score(q, f, wanted); if (s && (f.a || []).some((n) => tokens(n).join(" ") === said)) s += 0.1; // "baked beans" is a food, not beans that were baked
+      if (s < 0.3 && t.length > 2 && f.n.toLowerCase().includes(t)) s = 0.4; return { f, s }; })
       .filter((x) => x.s > 0.25).sort((a, b) => b.s - a.s).slice(0, limit);
   }
 

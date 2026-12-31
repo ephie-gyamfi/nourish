@@ -93,3 +93,13 @@ test("each goal goes green by itself; the whole day needs protein, fibre and cal
   assert.equal(day({ c: 300, f: 90 }).all, true); assert.equal(day({ c: 300 }).c, false); assert.equal(day({ c: 10 }).c, false);
   assert.equal(day({ fb: 20 }).all, false); assert.equal(day({ fb: 20 }).p, true); assert.equal(C.goals({ k: 1900, p: 90, c: 0, f: 0, fb: 30 }, null, s).all, false);
 });
+test("raw, boiled and other eggs are different foods", () => {
+  const pot = (t) => C.parse(t, FOODS, { pot: true })[0].food.n, top = (t, w) => C.search(t, FOODS, w)[0].f.n;
+  for (const [t, n] of [["raw egg", "Egg, raw"], ["two eggs", "Egg, boiled or poached"], ["2 poached eggs", "Egg, boiled or poached"], ["a fried egg", "Egg, fried in oil"], ["scrambled eggs", "Egg, scrambled, no milk or butter"], ["egg white", "Egg white"], ["2 egg yolks", "Egg yolk"]]) assert.equal(got(t)[0][0], n, t);
+  assert.equal(got("baked beans 200g")[0][0], "Baked beans"); assert.equal(got("egg fried rice")[0][0], "Egg fried rice");
+  assert.equal(pot("3 eggs"), "Egg, raw"); assert.equal(pot("3 boiled eggs"), "Egg, boiled or poached");
+  assert.equal(top("raw egg", "c"), "Egg, raw"); assert.equal(top("boiled egg", "r"), "Egg, boiled or poached"); // the Search foods screen
+});
+test("every food is the top match for its own first name", () => {
+  for (const f of FOODS) { const w = f.st || "c", hit = C.search(f.a[0], FOODS, w)[0].f; assert.ok(hit === f || hit.a.includes(f.a[0]), `${f.a[0]}: got ${hit.n}`); }
+});

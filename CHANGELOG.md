@@ -31,3 +31,11 @@
 - Fibre goal in Settings. Protein, carbs, fat and fibre each turn green when on track. The whole card turns green when protein, fibre and calories are all on track (1,500 up to the day's target), with a small animation the first time.
 - Carbs and fat ranges are worked out from the day's calorie target, or typed in under Settings.
 - Streak days are shaded by how much was logged, and Summary > Month shows the month as a picture. Tap a day to open it.
+
+## 31 Dec 2026
+- Fixed: raw egg came up as boiled, because the list had no raw egg. Raw, boiled or poached, fried, scrambled, white and yolk are now separate. Eggs in a batch count as raw.
+- Fixed: egg protein was too low. Boiled is now 14.1g per 100g (was 12.6), fried and scrambled 15g (was 13), from UK food composition figures.
+- Fixed: in "Search foods", the words "raw" and "cooked" were ignored. They now decide which version comes first.
+- Fixed: "baked beans" was logged as butter beans.
+- 75 more foods: raw versions of common vegetables, more meat, fish, beans, nuts, seeds, berries, breads and milks. Berries and nuts are now separate foods, as their fibre and protein differ a lot.
+- Meals already logged keep the numbers they were saved with.

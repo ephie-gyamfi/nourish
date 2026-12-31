@@ -1,7 +1,8 @@
 # Handover: Nourish
 
 **Where it's up to (30 Dec 2026):** version 1 is live and on the iPhone. The 30 Dec changes (see `CHANGELOG.md`) are tested in a phone-sized Chrome and with a stand-in for Claude, but not yet on a real iPhone or with a real key.
-**Next step:** commit and push, then the open checks in `ROADMAP.md`.
+**31 Dec 2026:** egg fix, 75 more foods and search fixes are done, tested and pushed. Not yet checked on the real iPhone.
+**Next step:** the open checks in `ROADMAP.md`.
 
 ## Paste this into a new chat
 > I'm building Nourish, a local-first food diary for my iPhone, in `~/Codework/nourish`. Read README, PLAN, ROADMAP and HANDOVER first. Follow the decisions log and design rules, keep my data on my phone, keep personal details out of this public repository, and ask clarifying questions as multiple-choice pop-ups. Update the docs at the end.
